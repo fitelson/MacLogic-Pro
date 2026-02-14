@@ -1,0 +1,130 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+MacLogic-Pro is a fork of MacLogic II with an automatic proof generator. It is an educational proof assistant for learning natural deduction in propositional and first-order logic. Built with Vue 3, Quasar Framework, and TypeScript.
+
+Key features:
+- Interactive proof construction with natural deduction rules
+- **Automatic proof generation** ("Auto Prove" button) for propositional and first-order logic
+- Automatic validity checking via integrated TPG (Tree Proof Generator) tableau prover
+- Countermodel display for invalid arguments
+- Context-sensitive rule display (propositional vs first-order)
+
+## Build Commands
+
+```bash
+# Install dependencies
+npm install
+
+# Development server (localhost:8080)
+NODE_OPTIONS=--openssl-legacy-provider npx quasar dev
+
+# Production build (outputs to ml2/)
+NODE_OPTIONS=--openssl-legacy-provider npx quasar build
+
+# Linting
+npm run lint
+
+# Unit tests (Jest)
+npm test
+
+# E2E tests (Cypress)
+npm run test:e2e       # interactive
+npm run test:e2e:ci    # CI mode
+```
+
+**Note**: `NODE_OPTIONS=--openssl-legacy-provider` is required due to OpenSSL 3.0 compatibility issues with older webpack.
+
+## Dependency: Coastline
+
+This project requires [Coastline](https://github.com/imapersonman/coastline) as a local dependency for AST manipulation and unification. Clone it adjacent to this project:
+
+```bash
+git clone https://github.com/imapersonman/coastline.git ../coastline
+npm install --save ../coastline
+```
+
+## Architecture
+
+### Core Components
+
+- **`src/layouts/MainLayout2.vue`** - Main proof page with automatic validity checking, rule selection UI, and proof display
+- **`src/components/MacLogicConstructor/`** - Proof construction logic and UI components
+  - `interaction_controller.ts` - Manages proof state machine and user interactions
+  - `interfaces/maclogic_ii_display.ts` - Rule display logic with descriptive labels
+  - `parser.ts`, `maclogic_parser.ts` - Formula parsing (Parsimmon-based)
+  - `fol.ts` - First-order logic AST matchers
+
+### Auto-Prover (`src/components/MacLogicConstructor/auto_prover.ts`)
+
+Automatic proof generator for propositional and first-order logic using only basic natural deduction rules.
+
+**Basic rules**: andi, impi, noti, oril/orir, andel/ander, impe, note, ore, dn, dfl/dfr
+
+**Iterative deepening**: DFS backward-chaining with iterative deepening (depth 1..25). Finds shortest, cleanest proofs. Full timeout before giving up.
+
+**Core algorithm** (`prove`): closure > contradiction (when goal=⊥) > latent contradiction (P and ~P in ctx, goal≠⊥) > forward saturation > early DN (for ∃x.∀y goals) > introduction > elimination > DN
+
+**FOL rules**: foralli (eigenvariable), foralle (term instantiation), existsi (witness search), existse (fresh witness + depth limit of 2 per branch)
+
+**Forward saturation** (`saturateForward`): Before backward search, eagerly derives all monotonic consequences to fixpoint at zero depth cost:
+- Decompose conjunctions, biconditionals
+- Decompose negated disjunctions: ~(A ∨ B) → ~A & ~B
+- Decompose double negations: ~~A → A
+- Instantiate universals with available terms
+- Forward modus ponens: fire implications whose antecedent is fully satisfied
+
+**FOL performance optimizations** (2 techniques, ~4x overall speedup on hard FOL tests):
+- **Fresh variable cache normalization**: The negative result cache normalizes fresh variables (introduced by foralli/existse) to canonical indices based on order of appearance. Structurally identical proof states with different fresh variable names share cache entries. This is the dominant optimization (~10x speedup on the hardest test `∀x∃y(Fx→Gy) ⊢ ∃x∀y(Fy→Gx)`).
+- **Guarded contradiction check**: The O(N²) scan for P/~P pairs is skipped entirely when the goal is not ⊥ (the common case). Only fires when goal = ⊥.
+
+**Other optimizations**: negative result cache, disjunction heuristic (try direct-match disjunct first), goal-directed impe ordering, impe antecedent feasibility pruning, alpha-equivalent existential conversion, search budget (2M calls), existse depth limit
+
+- Builds lambda-pi proof terms directly (does NOT drive InteractionController)
+- Validates via `ast_to_proof` + `assert_linear_proof_is_valid`
+- Tests: `test/jest/auto_prover.test.ts`
+- UI: "Auto Prove" button + timeout selector (5/10/30/60s) in footer of MainLayout2.vue
+- **Derivation tree**: When auto-prove succeeds, the Derivation panel displays a tree reconstructed from the proof's dependency graph via `autoProofToDerivationTree()` in MainLayout2.vue. Each node shows `assumptions ⊢ conclusion | Using RULE`, leaves show `■`. Dismissed with the proof.
+
+### TPG Integration (`src/lib/tpg/`)
+
+Integrated tableau prover for validity checking:
+- `prover-bundle.js` - Tableau prover + DPLL modelfinder (produces minimal countermodels)
+- `parser.js` - TPG formula parser
+- `formula.js` - TPG AST classes
+
+### Prover Integration Layer (`src/components/MacLogicConstructor/prover/`)
+
+- `ast-to-tpg.ts` - Converts MacLogic AST to TPG input format
+  - Handles constant extraction and generates inequality constraints for standard interpretation (a≠b≠c...)
+  - `sequentHasQuantifiers()` determines propositional vs FOL mode
+- `tpg-wrapper.ts` - Async Promise-based API with session caching
+- `types.ts` - TypeScript interfaces for validity results
+
+### Countermodel Display (`src/components/MacLogicConstructor/dialogs/CountermodelDisplay.vue`)
+
+Renders countermodels in textbook style:
+- Propositional: 2-row ⊤/⊥ table
+- Monadic predicates: Greek letters (α,β,γ...) as rows, predicates as columns
+- Binary relations: Adjacency matrices with +/− cells
+- Higher-arity (n>2): Extension notation `Ext(T): { ⟨α, β, α⟩ }`
+
+### State Management
+
+- Vuex store in `src/store/`
+- Proof state managed by `InteractionController` class
+- Validity results cached per-session in `tpg-wrapper.ts`
+
+## Key Technical Details
+
+- **Validity timeout**: 10 seconds; shows "possibly invalid" (yellow) on timeout
+- **Standard interpretation**: Constants always denote distinct objects; automatically enforced via inequality constraints
+- **Absurd handling**: ⋏ converts to `(Zfalsum ∧ ¬Zfalsum)` for TPG compatibility
+- **DPLL-only models**: Only DPLL-produced countermodels are trusted; branch-based extraction is fallback only
+
+## Deployment
+
+Build outputs to `ml2/` folder. Manual upload to fitelson.org/ml2/ required.
