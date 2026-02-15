@@ -213,26 +213,28 @@ const sortedDomain = computed(() => {
   });
 });
 
-// Separate predicates by arity
-const monadicPredicates = computed(() => {
-  const result: Record<string, number[]> = {};
-  for (const [name, ext] of Object.entries(props.data.predicates)) {
-    // Monadic: array of numbers (not nested arrays, not boolean)
-    if (Array.isArray(ext) && ext.length >= 0 && (ext.length === 0 || typeof ext[0] === 'number')) {
-      result[name] = ext as number[];
-    }
+// Helper: get the known arity of a predicate from parser metadata,
+// falling back to inference from the extension shape.
+function getArity(name: string, ext: boolean | number[] | number[][]): number {
+  const arities = props.data.predicateArities;
+  if (arities && typeof arities[name] === 'number') {
+    return arities[name];
   }
-  return result;
-});
+  // Fallback: infer from extension shape
+  if (typeof ext === 'boolean') return 0;
+  if (Array.isArray(ext) && ext.length > 0) {
+    if (Array.isArray(ext[0])) return (ext[0] as number[]).length;
+    return 1;
+  }
+  // Empty array with no arity metadata — assume monadic (legacy behavior)
+  return 1;
+}
 
-const monadicPredicateNames = computed(() => {
-  return Object.keys(monadicPredicates.value).sort();
-});
-
+// Separate predicates by arity
 const propositionalPredicates = computed(() => {
   const result: Record<string, boolean> = {};
   for (const [name, ext] of Object.entries(props.data.predicates)) {
-    if (typeof ext === 'boolean') {
+    if (getArity(name, ext) === 0 && typeof ext === 'boolean') {
       result[name] = ext;
     }
   }
@@ -243,31 +245,26 @@ const propositionalPredicateNames = computed(() => {
   return Object.keys(propositionalPredicates.value).sort();
 });
 
-const naryPredicates = computed(() => {
-  const result: Record<string, number[][]> = {};
+const monadicPredicates = computed(() => {
+  const result: Record<string, number[]> = {};
   for (const [name, ext] of Object.entries(props.data.predicates)) {
-    // N-ary (n > 1): array of arrays
-    if (Array.isArray(ext) && ext.length > 0 && Array.isArray(ext[0])) {
-      result[name] = ext as number[][];
+    if (getArity(name, ext) === 1) {
+      result[name] = Array.isArray(ext) ? ext as number[] : [];
     }
   }
   return result;
+});
+
+const monadicPredicateNames = computed(() => {
+  return Object.keys(monadicPredicates.value).sort();
 });
 
 // Binary predicates (arity 2) - displayed as adjacency matrices
 const binaryPredicates = computed(() => {
   const result: Record<string, number[][]> = {};
   for (const [name, ext] of Object.entries(props.data.predicates)) {
-    // Binary: array of 2-tuples, or empty array (which we treat as binary if no other info)
-    if (Array.isArray(ext)) {
-      if (ext.length === 0) {
-        // Empty extension - check if it's meant to be binary by convention
-        // For now, skip empty extensions (they won't appear in any table)
-        continue;
-      }
-      if (Array.isArray(ext[0]) && ext[0].length === 2) {
-        result[name] = ext as number[][];
-      }
+    if (getArity(name, ext) === 2) {
+      result[name] = Array.isArray(ext) ? ext as number[][] : [];
     }
   }
   return result;
@@ -277,8 +274,8 @@ const binaryPredicates = computed(() => {
 const higherArityPredicates = computed(() => {
   const result: Record<string, number[][]> = {};
   for (const [name, ext] of Object.entries(props.data.predicates)) {
-    if (Array.isArray(ext) && ext.length > 0 && Array.isArray(ext[0]) && ext[0].length > 2) {
-      result[name] = ext as number[][];
+    if (getArity(name, ext) > 2) {
+      result[name] = Array.isArray(ext) ? ext as number[][] : [];
     }
   }
   return result;

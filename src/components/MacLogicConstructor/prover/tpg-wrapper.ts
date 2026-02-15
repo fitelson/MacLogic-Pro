@@ -200,6 +200,7 @@ function extractCountermodelData(model: Model, parser: Parser): CountermodelData
   const extensions = model.getExtensions();
 
   const predicates: Record<string, boolean | number[] | number[][]> = {};
+  const predicateArities: Record<string, number> = {};
   const constants: Record<string, number> = {};
   const functions: Record<string, number[][]> = {};
 
@@ -212,6 +213,11 @@ function extractCountermodelData(model: Model, parser: Parser): CountermodelData
     const ext = extensions[pred];
     if (ext !== undefined) {
       predicates[pred] = ext;
+    }
+    // Record arity from parser (available even when extension is empty)
+    const arity = parser.arities[pred];
+    if (typeof arity === 'number') {
+      predicateArities[pred] = arity;
     }
   }
 
@@ -239,6 +245,7 @@ function extractCountermodelData(model: Model, parser: Parser): CountermodelData
   const result: CountermodelData = {
     domain: model.domain,
     predicates,
+    predicateArities,
     constants
   };
 

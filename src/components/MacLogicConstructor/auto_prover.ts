@@ -448,8 +448,32 @@ function prove(ctx: Ctx, goal: Ast, depth: number, terms: Variable[]): Ast | nul
     const introResult = tryIntro(effectiveCtx, goal, depth, terms)
     if (introResult !== null) return wrapSat(introResult)
 
-    // 6. Elimination rules (assumption-directed, may branch)
-    const elimResult = tryElim(effectiveCtx, goal, depth, terms)
+    // 5b. Try DN before elimination when no implication's consequent matches the goal.
+    //     Multi-variable universal premises generate O(N³) impe candidates from
+    //     forward saturation. When none of their consequents match the goal,
+    //     trying all of them is almost always a dead end that burns the search
+    //     budget. DN is the correct classical strategy in these cases.
+    //     When DN also fails, skip non-matching impe in elimination (dead ends).
+    let skipNonMatchingImpe = false
+    if (!dnTriedEarly && !goalIsAbsurd) {
+        const satEntries = ctxEntries(effectiveCtx)
+        const hasGoalMatchingImpe = satEntries.some(([, type]) => {
+            if (!ml_wrapped(type)) return false
+            const formula = unwrap_ml(type)
+            return unify_clauses<boolean>(formula, [
+                match_imp((_, right) => syntactic_equality(ml(right), goal))
+            ], () => false)
+        })
+        if (!hasGoalMatchingImpe) {
+            const dnResult = tryDn(effectiveCtx, goal, depth, terms)
+            if (dnResult !== null) return wrapSat(dnResult)
+            dnTriedEarly = true
+            skipNonMatchingImpe = true
+        }
+    }
+
+    // 6. Elimination rules (assumption-directed, may branch; skip non-matching impe when DN was promoted)
+    const elimResult = tryElim(effectiveCtx, goal, depth, terms, skipNonMatchingImpe)
     if (elimResult !== null) return wrapSat(elimResult)
 
     // 7. Double negation elimination (classical last resort, skip if already tried)
@@ -974,7 +998,7 @@ function classifyElimCandidates(ctx: Ctx, goal: Ast): ElimCandidate[] {
     return candidates
 }
 
-function tryElim(ctx: Ctx, goal: Ast, depth: number, terms: Variable[]): Ast | null {
+function tryElim(ctx: Ctx, goal: Ast, depth: number, terms: Variable[], skipNonMatchingImpe = false): Ast | null {
     const candidates = classifyElimCandidates(ctx, goal)
     const goalIsAbsurd = syntactic_equality(goal, ml(absurd))
 
@@ -990,6 +1014,8 @@ function tryElim(ctx: Ctx, goal: Ast, depth: number, terms: Variable[]): Ast | n
         }
 
         else if (c.kind === 'impe') {
+            // Skip non-goal-matching impe when DN was promoted and failed
+            if (skipNonMatchingImpe && !c.goalMatch) continue
             // Skip conjunction antecedents with missing atoms — forward MP handles them later
             if (shouldSkipImpe(ctx, c.left)) continue
             // A → B in assumptions → prove A, get B, prove goal with B

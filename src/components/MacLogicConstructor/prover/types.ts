@@ -16,6 +16,7 @@ export interface CountermodelData {
   domain: number[];
   worlds?: number[];
   predicates: Record<string, boolean | number[] | number[][]>;
+  predicateArities?: Record<string, number>;
   constants: Record<string, number>;
   functions?: Record<string, number[][]>;
 }

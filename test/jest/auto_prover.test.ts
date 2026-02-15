@@ -492,6 +492,19 @@ describe('user test problems', () => {
     }, 35000)
 })
 
+// ── Disjunction DN (classical disjunction requiring DN before elimination) ────
+describe('disjunction DN', () => {
+    test('∀x∀y∀z(~Rzy → Fxy) ⊢ ∀x∀y((∀z)Rzy ∨ Fxy)', () => {
+        const sequent = try_parse_then_elaborate_sequent(
+            '\\Ax\\Ay\\Az(~Rzy -> Fxy)', '\\Ax\\Ay(\\AzRzy \\/ Fxy)')
+        const start = Date.now()
+        const result = autoProve(sequent, 30000)
+        const elapsed = Date.now() - start
+        console.log(`Disjunction DN test: ${elapsed}ms`)
+        expect(result).not.toBeNull()
+    }, 35000)
+})
+
 // ── Unprovable FOL ──────────────────────────────────────────
 
 describe('unprovable FOL', () => {
