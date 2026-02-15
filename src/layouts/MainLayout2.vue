@@ -378,7 +378,7 @@ let validityCheckGeneration = 0  // Counter to ignore stale results
 const autoProving = ref(false)
 const autoProofResult = shallowRef<ProofLine[] | null>(null)
 const autoProveFailed = ref(false)
-const autoProveTimeout = ref(5)
+const autoProveTimeout = ref(10)
 const timeoutOptions = [
   { label: '5s', value: 5 },
   { label: '10s', value: 10 },
