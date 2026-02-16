@@ -304,7 +304,7 @@
         <!-- If a control in the footer or main view is focused, enter should still run tactics, even though this looks weird visually. -->
         <q-btn :disable="!can_undo" @mousedown.prevent="ic.undo()" type="button" class="q-mr-md" label="Undo" data-cy="undo" />
         <q-btn :disable="!can_redo" @mousedown.prevent="ic.redo()" type="button" class="q-mr-md" label="Redo" data-cy="redo" />
-        <q-btn ref="runTacticButton" :disable="!can_run_tactic" @click="run_tactic(selected_tactic)" class="q-mr-md" color="primary" label="Run" data-cy="runTactic" />
+        <q-btn ref="runTacticButton" :disable="!can_run_tactic" @click="run_tactic(selected_tactic)" class="q-mr-md" color="primary" label="Apply Rule" data-cy="runTactic" />
         <q-btn :disable="!canAutoProve" :loading="autoProving" @click="runAutoProve()" class="q-mr-md" color="accent" label="Auto Prove" data-cy="autoProve" />
         <q-select v-model="autoProveTimeout" :options="timeoutOptions" dense options-dense borderless emit-value map-options style="width: 70px; min-width: 70px;" class="q-mr-md" />
       </q-toolbar>
