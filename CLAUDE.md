@@ -127,4 +127,11 @@ Renders countermodels in textbook style:
 
 ## Deployment
 
-Build outputs to `ml2/` folder. Manual upload to fitelson.org/ml2/ required.
+Build outputs to `ml2/` folder. A **git post-commit hook** (`.git/hooks/post-commit`) automatically builds and deploys on every commit:
+
+1. Runs `quasar build` (outputs to `ml2/`)
+2. Rsyncs `ml2/` to `fitelson.org:/home/fitelson/www/www/ml2/`
+
+Live site: https://fitelson.org/ml2/
+
+Requires SSH key-based access to `fitelson.org` as user `fitelson`.
