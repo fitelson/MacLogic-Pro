@@ -1,8 +1,8 @@
 {
-  "name": "maclogic",
+  "name": "maclogic-pro",
   "version": "0.0.1",
-  "description": "An Educational Proof Assistant for learning Natural Deduction",
-  "productName": "MacLogic",
+  "description": "MacLogic Pro: An Educational Proof Assistant for learning Natural Deduction",
+  "productName": "MacLogic Pro",
   "author": "Koissi Adjorlolo",
   "private": true,
   "scripts": {
