@@ -4,6 +4,12 @@ An Educational Proof Assistant for learning Natural Deduction, currently hosted 
 
 This software is based on [MacLogic](http://fitelson.org/maclogic.htm).
 
+## Contributors
+
+- [Koissi Adjorlolo](https://github.com/imapersonman)
+- [Claude](https://claude.ai/code) (AI pair programmer)
+- [Branden Fitelson](https://github.com/fitelson)
+
 ![Finished problem](readme_images/finished-problem.png)
 
 ## Install the dependencies
