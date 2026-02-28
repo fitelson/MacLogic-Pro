@@ -57,6 +57,8 @@ npm install --save ../coastline
   - `interfaces/maclogic_ii_display.ts` - Rule display logic with descriptive labels
   - `parser.ts`, `maclogic_parser.ts` - Formula parsing (Parsimmon-based)
   - `fol.ts` - First-order logic AST matchers
+- **`src/components/ExecutionTree/`** - Tree-based proof visualization
+- Uses Parsimmon for formula parsing, Vuex for state management
 
 ### Auto-Prover (`src/components/MacLogicConstructor/auto_prover.ts`)
 
@@ -91,10 +93,12 @@ Automatic proof generator for propositional and first-order logic using only bas
 
 ### TPG Integration (`src/lib/tpg/`)
 
-Integrated tableau prover for validity checking:
-- `prover-bundle.js` - Tableau prover + DPLL modelfinder (produces minimal countermodels)
+Integrated tableau prover (from [umsu.de/trees](https://umsu.de/trees)) for validity checking and countermodel generation:
+- `prover-bundle.js` - Tableau prover using free-variable method with unification + DPLL modelfinder (produces minimal countermodels)
 - `parser.js` - TPG formula parser
-- `formula.js` - TPG AST classes
+- `formula.js` - TPG AST classes (AtomicFormula, BinaryFormula, QuantifiedFormula, ModalFormula)
+
+**Algorithm notes**: Uses negation normal form internally, converts back to textbook rules for display. Free-variable tableaux with run-time Skolemization for delta expansions.
 
 ### Prover Integration Layer (`src/components/MacLogicConstructor/prover/`)
 
@@ -125,6 +129,13 @@ Renders countermodels in textbook style:
 - **Absurd handling**: ⋏ converts to `(Zfalsum ∧ ¬Zfalsum)` for TPG compatibility
 - **DPLL-only models**: Only DPLL-produced countermodels are trusted; branch-based extraction is fallback only
 
+## Testing
+
+| Tests | Framework | Location |
+|-------|-----------|----------|
+| Unit | Jest | `test/jest/*.test.ts` |
+| E2E | Cypress | `test/cypress/` |
+
 ## Deployment
 
 Build outputs to `ml2/` folder. A **git post-commit hook** (`.git/hooks/post-commit`) automatically builds and deploys on every commit:
@@ -135,3 +146,11 @@ Build outputs to `ml2/` folder. A **git post-commit hook** (`.git/hooks/post-com
 Live site: https://fitelson.org/ml2/
 
 Requires SSH key-based access to `fitelson.org` as user `fitelson`.
+
+## Related Projects
+
+The parent directory (`MacLogic III/`) also contains:
+
+- **MacLogic II** (`MacLogic2-Quasar-main/`) - Legacy, superseded by MacLogic Pro.
+- **Carnap** (`Carnap-master/`) - Haskell framework for formal languages, logics, and semantics. Powers [carnap.io](https://carnap.io). Supports 30+ proof systems.
+- **TPG** (`tpg-master/`) - Original JavaScript tableau prover for classical and modal logic. From [umsu.de/trees](https://umsu.de/trees). MacLogic Pro integrates TPG as a library (`src/lib/tpg/`).
