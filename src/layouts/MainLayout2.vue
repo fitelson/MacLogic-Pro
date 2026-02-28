@@ -6,7 +6,7 @@
         <q-card>
           <q-card-section class="text-h5">Something bad happened and MacLogic doesn't know why!</q-card-section>
           <q-card-section>
-            Please copy this message and send it to adjorlolo.k@northeastern.edu with the subject "MacLogic II Bug".
+            Please copy this message and send it to adjorlolo.k@northeastern.edu with the subject "MacLogic Pro Bug".
             Include a brief description of what you were doing before you encountered this message.
           </q-card-section>
           <q-card-section>
@@ -165,7 +165,7 @@
         <q-btn dense flat round icon="menu" @click="toggleLeftDrawer" data-cy="leftMenu" />
 
         <q-toolbar-title>
-          MacLogic II
+          MacLogic Pro
         </q-toolbar-title>
 
       </q-toolbar>

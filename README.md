@@ -1,4 +1,4 @@
-# MacLogic II
+# MacLogic Pro
 
 An Educational Proof Assistant for learning Natural Deduction, currently hosted [here](fitelson.org/ml2).
 
