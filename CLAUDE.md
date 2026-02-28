@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-MacLogic-Pro is a fork of MacLogic Pro with an automatic proof generator. It is an educational proof assistant for learning natural deduction in propositional and first-order logic. Built with Vue 3, Quasar Framework, and TypeScript.
+MacLogic Pro is a fork of [MacLogic II](https://github.com/imapersonman/MacLogic2-Quasar) (by Koissi Adjorlolo) with automatic proof generation. It is an educational proof assistant for learning natural deduction in propositional and first-order logic. Built with Vue 3, Quasar Framework, and TypeScript.
 
 Key features:
 - Interactive proof construction with natural deduction rules
