@@ -2,7 +2,7 @@
 // TPG Prover Wrapper
 // Provides a Promise-based API for validity checking using TPG
 
-import { Parser, Prover, Model } from '../../../lib/tpg/index';
+import { Parser, Prover, Model, Formula } from '../../../lib/tpg/index';
 import { ValidityResult, CountermodelData, ProofGuide } from './types';
 
 /**
@@ -82,7 +82,7 @@ export function checkValidity(
       // Build initial formulas: premises + negated conclusion
       // This is the standard tableau method: prove by contradiction
       // eslint-disable-next-line @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access
-      const initFormulas = premises.concat([(conclusion as { negate: () => unknown }).negate()]);
+      const initFormulas = premises.concat([(conclusion as { negate: () => Formula }).negate()]) as Formula[];
 
       // Create and configure the prover
       const prover = new Prover(initFormulas, parser, []);
@@ -97,7 +97,7 @@ export function checkValidity(
       }, timeout);
 
       // Set up completion callback
-      prover.onfinished = (treeClosed: 0 | 1) => {
+      prover.onfinished = (treeClosed: number) => {
         clearTimeout(timeoutId);
 
         if (treeClosed === 1) {

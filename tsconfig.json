@@ -4,7 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
-    "noImplicitAny": false,
+    "noImplicitAny": true,
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
@@ -18,7 +18,7 @@
       "pages/*": ["src/pages/*"],
       "boot/*": ["src/boot/*"]
     },
-    "types": ["node", "jest"]
+    "types": ["node", "jest", "quasar"]
   },
   "exclude": [
     "test/cypress",
