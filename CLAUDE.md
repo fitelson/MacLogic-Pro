@@ -56,9 +56,9 @@ npm install --save ../coastline
   - `interaction_controller.ts` - Manages proof state machine and user interactions
   - `interfaces/maclogic_ii_display.ts` - Rule display logic with descriptive labels
   - `parser.ts`, `maclogic_parser.ts` - Formula parsing (Parsimmon-based)
-  - `fol.ts` - First-order logic AST matchers
+  - `fol.ts` - First-order logic AST matchers and signature definition
 - **`src/components/ExecutionTree/`** - Tree-based proof visualization
-- Uses Parsimmon for formula parsing, Vuex for state management
+- Uses Parsimmon for formula parsing
 
 ### Auto-Prover (`src/components/MacLogicConstructor/auto_prover.ts`)
 
@@ -83,7 +83,7 @@ Automatic proof generator for propositional and first-order logic using only bas
 - **Fresh variable cache normalization**: The negative result cache normalizes fresh variables (introduced by foralli/existse) to canonical indices based on order of appearance. Structurally identical proof states with different fresh variable names share cache entries. This is the dominant optimization (~10x speedup on the hardest test `∀x∃y(Fx→Gy) ⊢ ∃x∀y(Fy→Gx)`).
 - **Guarded contradiction check**: The O(N²) scan for P/~P pairs is skipped entirely when the goal is not ⊥ (the common case). Only fires when goal = ⊥.
 
-**Other optimizations**: negative result cache, disjunction heuristic (try direct-match disjunct first), goal-directed impe ordering, impe antecedent feasibility pruning, alpha-equivalent existential conversion, search budget (2M calls), existse depth limit
+**Other optimizations**: negative result cache (keyed on ctx+goal+terms+existseDepth), disjunction heuristic (try direct-match disjunct first), goal-directed impe ordering, impe antecedent feasibility pruning, alpha-equivalent existential conversion, search budget (2M calls), existse depth limit, re-entrancy guard
 
 - Builds lambda-pi proof terms directly (does NOT drive InteractionController)
 - Validates via `ast_to_proof` + `assert_linear_proof_is_valid`
@@ -103,7 +103,7 @@ Integrated tableau prover (from [umsu.de/trees](https://umsu.de/trees)) for vali
 ### Prover Integration Layer (`src/components/MacLogicConstructor/prover/`)
 
 - `ast-to-tpg.ts` - Converts MacLogic AST to TPG input format
-  - Handles constant extraction and generates inequality constraints for standard interpretation (a≠b≠c...)
+  - Handles constant extraction (including primed constants like a', a'') and generates inequality constraints for standard interpretation
   - `sequentHasQuantifiers()` determines propositional vs FOL mode
 - `tpg-wrapper.ts` - Async Promise-based API with session caching
 - `types.ts` - TypeScript interfaces for validity results
@@ -118,9 +118,8 @@ Renders countermodels in textbook style:
 
 ### State Management
 
-- Vuex store in `src/store/`
-- Proof state managed by `InteractionController` class
-- Validity results cached per-session in `tpg-wrapper.ts`
+- Proof state managed by `InteractionController` class and Vue `ref`/`computed` in MainLayout2.vue
+- Validity results cached per-session in `tpg-wrapper.ts` (max 1000 entries)
 
 ## Key Technical Details
 
