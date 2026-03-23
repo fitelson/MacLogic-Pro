@@ -232,7 +232,7 @@
               </div>
               <proof
                 :proof="autoProofResult"
-                :statement_to_string="ast_to_display"
+                :statement_to_string="(s) => s"
                 :reason_map="constant_name_ml_reason"
               />
             </div>
@@ -335,7 +335,8 @@ import { display_maclogic_state } from 'src/components/MacLogicConstructor/const
 import { checkValidity } from 'src/components/MacLogicConstructor/prover/tpg-wrapper';
 import { sequentToTpgInput, sequentHasQuantifiers } from 'src/components/MacLogicConstructor/prover/ast-to-tpg';
 import CountermodelDisplay from 'src/components/MacLogicConstructor/dialogs/CountermodelDisplay.vue';
-import { autoProve } from 'src/components/MacLogicConstructor/auto_prover'
+import { autoProveAsync } from 'src/components/MacLogicConstructor/auto-prover-async'
+import type { SerializedProofLine } from 'src/components/MacLogicConstructor/auto-prover.worker'
 import type { ProofLine } from 'src/components/MacLogicConstructor/linear_proof2'
 
 const { tactic_to_display, ast_to_display, sequent_to_display, current_problem_to_display } = new MacLogicIIDisplay()
@@ -359,8 +360,9 @@ let validityCheckGeneration = 0  // Counter to ignore stale results
 
 // Auto-prover state
 const autoProving = ref(false)
-const autoProofResult = shallowRef<ProofLine[] | null>(null)
+const autoProofResult = shallowRef<SerializedProofLine[] | null>(null)
 const autoProveFailed = ref(false)
+let autoProveAbort: (() => void) | null = null
 const autoProveTimeout = ref(10)
 const timeoutOptions = [
   { label: '5s', value: 5 },
@@ -443,14 +445,14 @@ const runAutoProve = async () => {
   autoProving.value = true
   autoProofResult.value = null
   autoProveFailed.value = false
-  // Yield to let Vue update the UI (show loading state)
-  await new Promise(resolve => setTimeout(resolve, 10))
+  // Cancel any in-progress search
+  if (autoProveAbort) { autoProveAbort(); autoProveAbort = null }
   try {
-    // Re-parse from display string to get a fresh, non-reactive Sequent.
-    // Vue's reactivity proxies interfere with Coastline's AST pattern matching.
     const [as, c] = main_problem_string_split.value
-    const freshSequent = ip.parse_and_elaborate_sequent(as, c) as Sequent
-    const result = autoProve(freshSequent, autoProveTimeout.value * 1000)
+    const { promise, abort } = autoProveAsync(as, c, autoProveTimeout.value * 1000)
+    autoProveAbort = abort
+    const result = await promise
+    autoProveAbort = null
     autoProofResult.value = result
     if (result === null) {
       autoProveFailed.value = true
@@ -464,27 +466,29 @@ const runAutoProve = async () => {
 }
 
 const dismissAutoProof = () => {
+  if (autoProveAbort) { autoProveAbort(); autoProveAbort = null }
   autoProofResult.value = null
   autoProveFailed.value = false
+  autoProving.value = false
 }
 
 // Build a goal-decomposition derivation tree from auto-prover ProofLine[] output.
 // Filters out structural dependencies (Premise/Assumption references) so only
 // real subproof children appear — matching the interactive derivation tree style.
-const autoProofToDerivationTree = (proof: ProofLine[]): { nodes: any[], ids: number[] } => {
+const autoProofToDerivationTree = (proof: SerializedProofLine[]): { nodes: any[], ids: number[] } => {
   if (proof.length === 0) return { nodes: [], ids: [] }
-  const lineMap: { [ln: number]: ProofLine } = {}
+  const lineMap: { [ln: number]: SerializedProofLine } = {}
   for (const line of proof) lineMap[line.line_number] = line
 
   let nextId = 0
   const allIds: number[] = []
 
-  const lineToSeqStr = (line: ProofLine): string => {
+  const lineToSeqStr = (line: SerializedProofLine): string => {
     const aStrs = line.assumption_lines
       .map(aln => lineMap[aln])
       .filter(l => l !== undefined)
-      .map(l => ast_to_display(l.statement))
-    const cStr = ast_to_display(line.statement)
+      .map(l => l.statement)
+    const cStr = line.statement
     return aStrs.length > 0 ? `${aStrs.join(', ')} ⊢ ${cStr}` : `⊢ ${cStr}`
   }
 
