@@ -22,7 +22,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 
 const dialog = ref(null)
 const okayButton = ref(null)
@@ -54,6 +54,10 @@ const keyup_event_listener = (event) => {
 
 onMounted(() => {
   addEventListener('keyup', keyup_event_listener)
+})
+
+onUnmounted(() => {
+  removeEventListener('keyup', keyup_event_listener)
 })
 
 const ua_index = ref(0)

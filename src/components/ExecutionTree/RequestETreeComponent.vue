@@ -49,7 +49,6 @@ const return_tree = computed(() => tree.value.get_return_tree())
 const key = ref(0)
 
 const respond = (control) => {
-  console.log(control)
   tree.value.respond(control)
   key.value++
   if (defined(props.updated)) props.updated()

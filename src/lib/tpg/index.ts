@@ -16,19 +16,5 @@ export {
 } from './formula.js';
 export { Prover, Model, ModelFinder } from './prover-bundle.js';
 
-export interface ValidityResult {
-  valid: boolean;
-  counterModel?: CountermodelData;
-  error?: string;
-}
-
-export interface CountermodelData {
-  domain: number[];
-  worlds?: number[];
-  predicates: Record<string, boolean | number[] | number[][]>;
-  constants: Record<string, number>;
-  functions?: Record<string, number[][]>;
-}
-
 // Re-export types for external use
 export type { Parser as ParserType } from './parser.js';

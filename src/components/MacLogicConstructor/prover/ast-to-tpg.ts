@@ -41,8 +41,8 @@ export function astToTpgString(ast: Ast): string {
 
   return unify_clauses(unwrapped, [
     // These are kept as fallbacks but the direct checks above should handle most cases
-    match_absurd(() => '(__FALSUM__ ∧ ¬__FALSUM__)'),
-    match_taut(() => '(__VERUM__ ∨ ¬__VERUM__)'),
+    match_absurd(() => '(Zfalsum ∧ ¬Zfalsum)'),
+    match_taut(() => '(Zverum ∨ ¬Zverum)'),
     match_not((x) => `¬${wrapIfComplex(astToTpgString(x))}`),
     match_and((l, r) => `(${astToTpgString(l)} ∧ ${astToTpgString(r)})`),
     match_or((l, r) => `(${astToTpgString(l)} ∨ ${astToTpgString(r)})`),
@@ -157,7 +157,7 @@ function capitalizeFirst(s: string): string {
 
 /**
  * Extract all individual constants from an AST.
- * Constants are lowercase single letters (a-z) that appear as terms in predicates.
+ * Constants are lowercase letters (possibly with primes, e.g. a, a', a'') that appear as terms in predicates.
  */
 function extractConstants(ast: Ast, boundVars: Set<string> = new Set()): Set<string> {
   const constants = new Set<string>();
@@ -167,9 +167,9 @@ function extractConstants(ast: Ast, boundVars: Set<string> = new Set()): Set<str
 
   // Handle variables (could be propositional or individual constant)
   if (unwrapped instanceof Variable) {
-    // Single lowercase letter not bound by a quantifier = individual constant
+    // Lowercase letter (possibly with primes, e.g. a, a', a'') not bound by a quantifier = individual constant
     const id = unwrapped.id;
-    if (id.length === 1 && id >= 'a' && id <= 'z' && !boundVars.has(id)) {
+    if (/^[a-z]'*$/.test(id) && !boundVars.has(id)) {
       constants.add(id);
     }
     return constants;

@@ -57,7 +57,7 @@ module.exports = configure(function (ctx) {
       distDir: 'ml2',
 
       // https://quasar.dev/start/vs-code-configuration#debugging-a-quasar-project-in-vs-code
-      devtool: 'source-map',
+      devtool: ctx.dev ? 'source-map' : false,
 
       // transpile: false,
 
@@ -146,8 +146,8 @@ module.exports = configure(function (ctx) {
       },
 
       manifest: {
-        name: 'MacLogic',
-        short_name: 'MacLogic',
+        name: 'MacLogic Pro',
+        short_name: 'MacLogic Pro',
         description: 'An Educational Proof Assistant for learning Natural Deduction',
         display: 'standalone',
         orientation: 'portrait',

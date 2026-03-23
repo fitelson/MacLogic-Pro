@@ -36,6 +36,8 @@ let proveDeadline = 0
 let proveCallCount = 0
 const PROVE_CALL_BUDGET = 2000000
 
+let proveInProgress = false
+
 // ---------------------------------------------------------------------------
 // Existse depth limit (prevents exponential cascading from universal→existential feedback)
 // ---------------------------------------------------------------------------
@@ -198,7 +200,7 @@ function proveKey(ctx: Ctx, goal: Ast, terms: Variable[]): string {
         if (fm !== undefined) { const fi = fm.get(t.id); if (fi !== undefined) return `~${fi}` }
         return t.id
     }).sort().join(';')
-    return termIds + '#' + types.join(',') + '|-' + canonicalSerialize(goal, new Map(), 0, fm)
+    return `${termIds}#${types.join(',')}|-${canonicalSerialize(goal, new Map(), 0, fm)}|ed=${existseDepth}`
 }
 
 function cacheFailure(key: string, depth: number): null {
@@ -269,54 +271,62 @@ function renameEigenVars(proof: ProofLine[], problemCtx: Ctx, base: number): Pro
 const MAX_DEPTH = 25
 
 export function autoProve(inputSequent: Sequent, timeoutMs = 5000): ProofLine[] | null {
-    const separated = separate_sequent_from_individuals_and_predicates(inputSequent)
-    let problemCtx = separated[0]
-    const mainSequent = separated[1]
-    failCache.clear()
-
-    // Initialize fresh variable counter above any existing variable index
-    varCounterBase = next_indexed_variable_in_sequent(mainSequent).get_index() + 100
-
-    // Collect individual terms from problem context
-    const initialTerms: Variable[] = ctxEntries(problemCtx)
-        .filter(([, type]) => syntactic_equality(type, i))
-        .map(([id]) => ov(id))
-
-    // Edge case: predicates exist but no individuals (e.g., ∀xFx ⊢ ∃xFx)
-    // Inject a default individual so foralle/existsi have a term to work with.
-    // Safe because ast_to_proof skips non-ml types (individual lambdas absorbed silently).
-    if (initialTerms.length === 0) {
-        const hasPredicates = ctxEntries(problemCtx).some(([, type]) => !syntactic_equality(type, i))
-        if (hasPredicates) {
-            const defaultIndividual = iv(varCounterBase - 1)
-            problemCtx = problemCtx.add(defaultIndividual.id, i)
-            initialTerms.push(defaultIndividual)
-        }
+    if (proveInProgress) {
+        throw new Error('autoProve is not reentrant: a proof search is already in progress')
     }
+    proveInProgress = true
+    try {
+        const separated = separate_sequent_from_individuals_and_predicates(inputSequent)
+        let problemCtx = separated[0]
+        const mainSequent = separated[1]
+        failCache.clear()
 
-    const startTime = Date.now()
-    proveCallCount = 0
-    proveDeadline = startTime + timeoutMs
+        // Initialize fresh variable counter above any existing variable index
+        varCounterBase = next_indexed_variable_in_sequent(mainSequent).get_index() + 100
 
-    for (let depth = 1; depth <= MAX_DEPTH; depth++) {
-        if (Date.now() > proveDeadline) break
-        varCounter = varCounterBase
-        existseDepth = 0
-        const proofBody = prove(mainSequent.assumptions, mainSequent.conclusion, depth, initialTerms)
-        if (proofBody !== null) {
-            const withPremises = introduce_ctx(mainSequent.assumptions, proofBody)
-            const fullProof = introduce_ctx(problemCtx, withPremises)
-            try {
-                const linearProof = ast_to_proof(fullProof, mainSequent)
-                assert_linear_proof_is_valid(linearProof, mainSequent)
-                return renameEigenVars(linearProof, problemCtx, varCounterBase - 1)
-            } catch {
-                continue
+        // Collect individual terms from problem context
+        const initialTerms: Variable[] = ctxEntries(problemCtx)
+            .filter(([, type]) => syntactic_equality(type, i))
+            .map(([id]) => ov(id))
+
+        // Edge case: predicates exist but no individuals (e.g., ∀xFx ⊢ ∃xFx)
+        // Inject a default individual so foralle/existsi have a term to work with.
+        // Safe because ast_to_proof skips non-ml types (individual lambdas absorbed silently).
+        if (initialTerms.length === 0) {
+            const hasPredicates = ctxEntries(problemCtx).some(([, type]) => !syntactic_equality(type, i))
+            if (hasPredicates) {
+                const defaultIndividual = iv(varCounterBase - 1)
+                problemCtx = problemCtx.add(defaultIndividual.id, i)
+                initialTerms.push(defaultIndividual)
             }
         }
-    }
 
-    return null
+        const startTime = Date.now()
+        proveCallCount = 0
+        proveDeadline = startTime + timeoutMs
+
+        for (let depth = 1; depth <= MAX_DEPTH; depth++) {
+            if (Date.now() > proveDeadline) break
+            varCounter = varCounterBase
+            existseDepth = 0
+            const proofBody = prove(mainSequent.assumptions, mainSequent.conclusion, depth, initialTerms)
+            if (proofBody !== null) {
+                const withPremises = introduce_ctx(mainSequent.assumptions, proofBody)
+                const fullProof = introduce_ctx(problemCtx, withPremises)
+                try {
+                    const linearProof = ast_to_proof(fullProof, mainSequent)
+                    assert_linear_proof_is_valid(linearProof, mainSequent)
+                    return renameEigenVars(linearProof, problemCtx, varCounterBase - 1)
+                } catch {
+                    continue
+                }
+            }
+        }
+
+        return null
+    } finally {
+        proveInProgress = false
+    }
 }
 
 

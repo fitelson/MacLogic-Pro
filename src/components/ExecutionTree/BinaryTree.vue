@@ -29,6 +29,5 @@ const make_q_tree_out_of_binary_tree = (binary_tree) => {
 }
 
 const [expanded, tree] = make_q_tree_out_of_binary_tree(props.value)
-console.log(expanded)
 const nodes = [tree]
 </script>

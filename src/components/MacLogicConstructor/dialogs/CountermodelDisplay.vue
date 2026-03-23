@@ -171,39 +171,6 @@ function toGreek(n: number): string {
   return domainMapping.value[n] || greekLetters[n] || `α${n}`;
 }
 
-// Find constant equalities (e.g., a = b when they have the same value)
-// This is shown instead of "b: α" which is confusing
-const constantEqualities = computed(() => {
-  const equalities: string[] = [];
-  const valueToConstants: Record<number, string[]> = {};
-
-  // Group constants by their values
-  for (const [name, value] of Object.entries(props.data.constants)) {
-    if (name.length === 1 && name >= 'a' && name <= 'z') {
-      if (!valueToConstants[value]) {
-        valueToConstants[value] = [];
-      }
-      valueToConstants[value].push(name);
-    }
-  }
-
-  // For each group with multiple constants, create equality statements
-  for (const constants of Object.values(valueToConstants)) {
-    if (constants.length > 1) {
-      constants.sort(); // Sort alphabetically
-      // Show as "a = b" or "a = b = c" etc.
-      equalities.push(constants.join(' = '));
-    }
-  }
-
-  return equalities;
-});
-
-// Legacy: keep nonStandardConstants empty since we now show equalities instead
-const nonStandardConstants = computed(() => {
-  return {};
-});
-
 // Sort domain elements by their Greek letter assignment
 const sortedDomain = computed(() => {
   return [...props.data.domain].sort((a, b) => {
@@ -344,28 +311,6 @@ function isInExtension(predName: string, elem: number): boolean {
 function formatSet(items: (string | number)[]): string {
   if (items.length === 0) return '{ }';
   return `{ ${items.join(', ')} }`;
-}
-
-function formatExtension(ext: boolean | number[] | number[][]): string {
-  // Boolean (0-ary predicate / proposition letter)
-  if (typeof ext === 'boolean') {
-    return ext ? '⊤' : '⊥';
-  }
-
-  // Empty extension
-  if (!Array.isArray(ext) || ext.length === 0) {
-    return '{ }';
-  }
-
-  // Check if it's a flat array (1-ary predicate) or nested (n-ary)
-  if (!Array.isArray(ext[0])) {
-    // 1-ary predicate: extension is a set of individuals
-    return formatSet((ext as number[]).map(n => toGreek(n)));
-  }
-
-  // n-ary predicate: extension is a set of tuples
-  const tuples = (ext as number[][]).map(tuple => `(${tuple.map(n => toGreek(n)).join(', ')})`);
-  return `{ ${tuples.join(', ')} }`;
 }
 
 function formatFunctionExtension(ext: number[][]): string {

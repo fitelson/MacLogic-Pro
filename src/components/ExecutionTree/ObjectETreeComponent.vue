@@ -35,7 +35,7 @@
     </div>
     <div v-else-if="cta('ECCTermSet', control)" style="display: block;">
       {
-      <div v-for="term in control.value" style="padding-left: 10px;">
+      <div v-for="(term, index) in control.value" :key="index" style="padding-left: 10px;">
         {{ display_ecc_term(term) }}
       </div>
       }

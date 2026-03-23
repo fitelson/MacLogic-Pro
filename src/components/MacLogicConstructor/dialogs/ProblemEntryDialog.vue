@@ -66,7 +66,6 @@ const assumptions_ctx = computed(() => inputParser.parse_and_elaborate_assumptio
 const elaborated_conclusion = computed(() => {
   if (is_error_in_assumptions(assumptions_ctx.value))
     return assumptions_ctx.value
-  console.log('compuuutted conclusion')
   return inputParser.parse_and_elaborate_conclusion_with_ctx(assumptions_ctx.value, conclusion_text.value)
 })
 const should_disable = computed(() => !is_sequent(elaborated_conclusion.value))

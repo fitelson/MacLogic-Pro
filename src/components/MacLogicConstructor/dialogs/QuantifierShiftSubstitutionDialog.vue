@@ -107,7 +107,6 @@ const elaborated_statement = computed(() => {
   if (!string_in_array(fvs, variable_to_use.value.id))
     return undefined
   const elaborated = inputParser.elaborate_ast_with_sort(problemCtx, la(variable_to_use.value, i, parsed), pred(1))
-  console.log(elaborated)
   if (inputParser.is_parse_error(elaborated) || inputParser.is_elaboration_error(elaborated))
     return undefined
   return elaborated

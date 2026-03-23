@@ -6,6 +6,11 @@ import { Parser, Prover, Model } from '../../../lib/tpg/index';
 import { ValidityResult, CountermodelData, ProofGuide } from './types';
 
 /**
+ * Maximum number of entries in the validity cache before it is cleared.
+ */
+const CACHE_MAX_SIZE = 1000;
+
+/**
  * Session cache for validity results.
  * Avoids re-running expensive proof searches for the same problem.
  * Keyed by TPG input string.
@@ -44,20 +49,21 @@ export function checkValidity(
   // Check cache first - avoid re-running expensive proof searches
   const cached = validityCache.get(inputString);
   if (cached) {
-    console.log('TPG cache hit:', inputString);
     return Promise.resolve(cached);
   }
 
   return new Promise((resolve) => {
     // Helper to cache result before resolving
     const resolveWithCache = (result: ValidityResult) => {
+      // If the cache has grown too large, clear it to prevent unbounded memory use
+      if (validityCache.size >= CACHE_MAX_SIZE) {
+        validityCache.clear();
+      }
       validityCache.set(inputString, result);
       resolve(result);
     };
 
     try {
-      console.log('TPG input string:', inputString);
-
       // Parse the input
       const parser = new Parser();
       let premises: unknown[];
@@ -102,13 +108,7 @@ export function checkValidity(
           // Tree open = need to check if DPLL found a valid countermodel
           if (prover.counterModel && prover.counterModel.domain && prover.counterModel.domain.length > 0) {
             // DPLL found a valid finite countermodel
-            console.log('Raw counterModel:', prover.counterModel);
-            console.log('counterModel.domain:', prover.counterModel.domain);
-            console.log('counterModel.interpretation:', prover.counterModel.interpretation);
-            const extensions = prover.counterModel.getExtensions();
-            console.log('counterModel.getExtensions():', extensions);
             const counterModel = extractCountermodelData(prover.counterModel, parser);
-            console.log('Extracted counterModel data:', counterModel);
             resolveWithCache({
               valid: false,
               counterModel
@@ -116,7 +116,6 @@ export function checkValidity(
           } else {
             // No valid countermodel found - DPLL couldn't find finite model
             // This typically means the formula requires an infinite countermodel
-            console.log('No valid counterModel from DPLL - treating as unknown');
             resolveWithCache({
               valid: null,
               timeout: true  // Reusing timeout flag to indicate "unknown"
@@ -126,9 +125,8 @@ export function checkValidity(
       };
 
       // Optional: status updates (could be used for progress reporting)
-      prover.status = (statusStr: string) => {
+      prover.status = (_statusStr: string) => {
         // Could emit status events here
-        console.log('Prover status:', statusStr);
       };
 
       // Start the proof search

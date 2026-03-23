@@ -14,24 +14,19 @@
   },
   "dependencies": {
     "@quasar/extras": "^1.0.0",
-    "@types/immutable": "^3.8.7",
-    "@types/jest": "^27.0.2",
-    "@types/lodash": "^4.14.176",
     "coastline": "github:imapersonman/coastline",
     "core-js": "^3.6.5",
-    "immutable": "^4.0.0",
     "parsimmon": "^1.18.0",
     "quasar": "^2.0.0",
-    "rxjs": "^7.4.0",
-    "ts-jest": "^27.0.5",
-    "vue-rx": "^6.2.0",
     "vuex": "^4.0.1"
   },
   "devDependencies": {
     "@babel/eslint-parser": "^7.13.14",
     "@quasar/app": "^3.0.0",
     "@quasar/quasar-app-extension-testing-e2e-cypress": "^3.1.0",
-    "@types/node": "^12.20.21",
+    "@types/jest": "^27.0.2",
+    "@types/lodash": "^4.14.176",
+    "@types/node": "^20.0.0",
     "@types/parsimmon": "^1.10.6",
     "@typescript-eslint/eslint-plugin": "^4.16.1",
     "@typescript-eslint/parser": "^4.16.1",
@@ -43,6 +38,7 @@
     "eslint-plugin-vue": "^7.0.0",
     "jest": "^27.2.5",
     "majestic": "^1.2.24",
+    "ts-jest": "^27.0.5",
     "typed-emitter": "^1.4.0"
   },
   "browserslist": [

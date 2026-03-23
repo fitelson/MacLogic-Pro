@@ -6,7 +6,7 @@
         <q-card>
           <q-card-section class="text-h5">Something bad happened and MacLogic doesn't know why!</q-card-section>
           <q-card-section>
-            Please copy this message and send it to adjorlolo.k@northeastern.edu with the subject "MacLogic Pro Bug".
+            Please report this bug at <a href="https://github.com/fitelson/MacLogic-Pro/issues" target="_blank">https://github.com/fitelson/MacLogic-Pro/issues</a>.
             Include a brief description of what you were doing before you encountered this message.
           </q-card-section>
           <q-card-section>
@@ -51,14 +51,7 @@
           :cancel-dialog="() => ic.forgetful_undo()"
         />
       </div>
-      <div v-else-if="state.error.type === 'VariableIsNotFree'">
-        <!-- This error shouldn't occur anymore, since user input is checked before start can be pressed -->
-        <!-- <variable-is-not-free-dialog
-          :current-problem="current_problem_string"
-          :constant-name="state.error.name"
-          :cancel-dialog="() => ic.forgetful_undo()"
-        /> -->
-      </div>
+      <div v-else-if="state.error.type === 'VariableIsNotFree'"></div>
     </div>
     <!-- Displaying Request -->
     <div v-else-if="defined(state.request)">
@@ -170,11 +163,6 @@
 
       </q-toolbar>
 
-      <!-- <q-tabs align="left">
-        <q-route-tab to="/page1" label="Page One" />
-        <q-route-tab to="/page2" label="Page Two" />
-        <q-route-tab to="/page3" label="Page Three" />
-      </q-tabs> -->
     </q-header>
 
     <q-drawer class="column" show-if-above v-model="leftDrawerOpen" side="left" :breakpoint="700" bordered>
@@ -184,11 +172,6 @@
         :problem_selected="problem_selected"
         :sequent_entered="start"
       />
-      <!-- <q-list separator class="q-pa-md">
-        <q-item class="row" v-for="(problem, index) in problems" :key="index" clickable bordered separator v-ripple>
-          <q-item-section>{{ `${problem_to_display(problem.assumptions, problem.conclusion)} ` }}</q-item-section>
-        </q-item>
-      </q-list> -->
     </q-drawer>
 
     <q-drawer :value="true" show-if-above side="right" :breakpoint="700" bordered persistent>
@@ -300,11 +283,11 @@
           <div v-if="state.mode === 'EnterTactic'">Proving {{ main_problem_string }}</div>
           <div v-if="state.mode === 'Finished'">Finished Proving {{ main_problem_string }}</div>
         </q-toolbar-title>
-        <q-btn :disable="state.mode === 'EnterProblem' || !state.can_undo" @click="restart_problem()" class="q-mr-md" label="Restart" data-cy="restart" />
+        <q-btn :disable="state.mode === 'EnterProblem' || !state.can_undo" @click="restart_problem()" class="q-mr-md" label="Restart" aria-label="Restart proof" data-cy="restart" />
         <!-- If a control in the footer or main view is focused, enter should still run tactics, even though this looks weird visually. -->
-        <q-btn :disable="!can_undo" @mousedown.prevent="ic.undo()" type="button" class="q-mr-md" label="Undo" data-cy="undo" />
-        <q-btn :disable="!can_redo" @mousedown.prevent="ic.redo()" type="button" class="q-mr-md" label="Redo" data-cy="redo" />
-        <q-btn ref="runTacticButton" :disable="!can_run_tactic" @click="run_tactic(selected_tactic)" class="q-mr-md" color="primary" label="Apply Rule" data-cy="runTactic" />
+        <q-btn :disable="!can_undo" @mousedown.prevent="ic.undo()" type="button" class="q-mr-md" label="Undo" aria-label="Undo last step" data-cy="undo" />
+        <q-btn :disable="!can_redo" @mousedown.prevent="ic.redo()" type="button" class="q-mr-md" label="Redo" aria-label="Redo last step" data-cy="redo" />
+        <q-btn ref="runTacticButton" :disable="!can_run_tactic" @click="run_tactic(selected_tactic)" class="q-mr-md" color="primary" label="Apply Rule" aria-label="Apply selected rule" data-cy="runTactic" />
         <q-btn :disable="!canAutoProve" :loading="autoProving" @click="runAutoProve()" class="q-mr-md" color="accent" label="Auto Prove" data-cy="autoProve" />
         <q-select v-model="autoProveTimeout" :options="timeoutOptions" dense options-dense borderless emit-value map-options style="width: 70px; min-width: 70px;" class="q-mr-md" />
       </q-toolbar>
@@ -343,7 +326,7 @@ import { root_directory } from 'assets/maclogic_problems'
 import { InteractionController } from 'src/components/MacLogicConstructor/interaction_controller';
 import { con } from 'coastline/src/lambda_pi/shorthands';
 import { ProblemCommand, ProblemDescription } from 'src/components/MacLogicConstructor/problem_browser';
-import { Sequent } from 'coastline/src/construction/sequent';
+import { is_sequent, Sequent } from 'coastline/src/construction/sequent';
 import { MacLogicIIInputerParser } from 'src/components/MacLogicConstructor/interfaces/maclogic_ii_input_parser';
 import { QBtn } from 'quasar';
 import QuantifierShiftSubstitutionDialog from '../components/MacLogicConstructor/dialogs/QuantifierShiftSubstitutionDialog.vue';
@@ -424,12 +407,6 @@ const maclogic_inputs_to_problem_command_string = (inputs: MacLogicInput[]): str
   }
   return `[\n\t${inputs.map((input) => `${problem_command_to_string(input_to_problem_command(input))}`).join(',\n\t')}\n]`
 }
-
-watchEffect(() => {
-  if (state.value.mode === 'Finished') {
-    console.log(maclogic_inputs_to_problem_command_string(state.value.inputs))
-  }
-})
 
 const custom_problem_pressed = () => {
   show_custom_problem_dialog.value = true
@@ -615,7 +592,8 @@ const toggleLeftDrawer = () => {
 
 const start_with_text = (as: string, c: string) => {
   const s = ip.parse_and_elaborate_sequent(as, c)
-  start(s as Sequent)
+  if (!is_sequent(s)) return
+  start(s)
 }
 
 const problem_selected = (description: ProblemDescription) => {
@@ -798,7 +776,7 @@ const current_problem_display_from_state = (state: MacLogicState): string => {
   return sequent_to_display(current_problem.sequent)
 }
 
-const current_problem = computed(() => !is_empty(state.value.problem_stack.length) ? current_problem_from_state(state.value) : undefined)
+const current_problem = computed(() => !is_empty(state.value.problem_stack) ? current_problem_from_state(state.value) : undefined)
 const current_problem_display = computed(() => defined(current_problem.value) ? current_problem_to_display(current_problem.value.sequent) : {
   assumptions: [],
   conclusion: ''
@@ -852,8 +830,13 @@ watch(current_problem, async (newProblem) => {
 }, { immediate: true })
 
 let expanded_derivation_ids: Ref<number[]> = ref([])
+
+watchEffect(() => {
+  const newIds = state.value.problem_stack.map((problem) => problem.meta_variable.get_index())
+  expanded_derivation_ids.value = [...expanded_derivation_ids.value, ...newIds]
+})
+
 const derivation_tree = computed(() => {
-  expanded_derivation_ids.value = [...expanded_derivation_ids.value, ...state.value.problem_stack.map((problem) => problem.meta_variable.get_index())]
   return derivation_tree_from_problem_tree(state.value.problem_tree)
 })
 

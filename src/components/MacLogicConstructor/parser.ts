@@ -4,6 +4,7 @@ import { is_array, is_empty, is_object, is_string } from 'coastline/src/utilitie
 import P from 'parsimmon'
 import { S } from './s'
 import { ErrorInAssumptions, ErrorInConclusion, SequentError } from './sequent_error'
+import { is_individual, is_negation, is_bin_op, is_predicate } from './elaborate'
 
 const bin_op = (ac: string, factor: P.Parser<unknown>, connector: P.Parser<unknown>) =>
     P.seq(factor, connector.wrap(P.optWhitespace, P.optWhitespace), factor).map(([l,, r]) => [ac, l, r])
@@ -78,20 +79,16 @@ export const unparse = (s: S): string => {
         || s.length === 1
         || (s.length > 0 && is_string(s[0]) && !['&', '∨', '→', '↔'].some((c) => c === s[0]))
     const wrap_if_not_factor = (s: S): string => is_factor(s) ? unparse(s) : `(${unparse(s)})`
-    const is_individual = (s: S): s is string => is_string(s) && s === s.toLowerCase()
-    if (is_individual(s))   
+    if (is_individual(s))
         return s
-    const is_negation = (s: S): s is S[] => is_array(s) && s.length === 2 && is_string(s[0]) && s[0] === '~'
     if (is_negation(s))
         return `~${wrap_if_not_factor(s[1])}`
     const is_quantifier = (s: S): s is S[] => is_array(s) && s.length === 3 && is_string(s[1]) && is_string(s[0]) && ['∃', '∀'].some((q) => q === s[0])
     if (is_quantifier(s))
         return `(${s[0] as string}${s[1] as string})${wrap_if_not_factor(s[2])}`
-    const is_bin_op = (s: S): s is S[] => is_array(s) && s.length === 3 && is_string(s[0]) && ['&', '∨', '→', '↔'].some((c) => c === s[0])
     if (is_bin_op(s)) {
         return `${wrap_if_not_factor(s[1])} ${s[0] as string} ${wrap_if_not_factor(s[2])}`
     }
-    const is_predicate = (s: S): s is S[] => is_array(s) && s.length > 0 && is_string(s[0]) && s[0] === s[0].toUpperCase()
     if (is_predicate(s))
         return `${s[0] as string}${(s as S[]).slice(1).map(unparse).join('')}`
     throw new Error(`unimplemented: ${JSON.stringify(s)}`)
