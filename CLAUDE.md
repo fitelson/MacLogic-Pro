@@ -81,6 +81,9 @@ Automatic proof generator for propositional and first-order logic using only bas
 
 - Builds lambda-pi proof terms directly (does NOT drive InteractionController)
 - Validates via `ast_to_proof` + `assert_linear_proof_is_valid`
+- **Runs in a Web Worker** (`auto-prover.worker.ts`) so the UI stays responsive during search
+  - `auto-prover-async.ts` provides Promise-based API with abort support
+  - Worker serializes proof lines (Ast → display strings) before posting back
 - Tests: `test/jest/auto_prover.test.ts`
 - UI: "Auto Prove" button + timeout selector (5/10/30/60s) in footer of MainLayout2.vue
 - **Derivation tree**: When auto-prove succeeds, the Derivation panel displays a tree reconstructed from the proof's dependency graph via `autoProofToDerivationTree()` in MainLayout2.vue. Each node shows `assumptions ⊢ conclusion | Using RULE`, leaves show `■`. Dismissed with the proof.
