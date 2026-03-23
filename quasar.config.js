@@ -1,4 +1,5 @@
 import { configure } from 'quasar/wrappers';
+import webpack from 'webpack';
 
 export default configure(function (ctx) {
   return {
@@ -22,11 +23,18 @@ export default configure(function (ctx) {
       distDir: 'ml2',
 
       devtool: ctx.dev ? 'source-map' : false,
+
+      extendWebpack (cfg) {
+        if (ctx.dev) {
+          cfg.plugins.push(new webpack.HotModuleReplacementPlugin())
+        }
+      }
     },
 
     devServer: {
       port: 8080,
-      open: true
+      open: true,
+      hot: true
     },
 
     framework: {
