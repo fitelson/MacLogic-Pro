@@ -20,23 +20,17 @@ Key features:
 npm install
 
 # Development server (localhost:8080)
-NODE_OPTIONS=--openssl-legacy-provider npx quasar dev
+npx quasar dev
 
 # Production build (outputs to ml2/)
-NODE_OPTIONS=--openssl-legacy-provider npx quasar build
+npx quasar build
 
 # Linting
 npm run lint
 
 # Unit tests (Jest)
 npm test
-
-# E2E tests (Cypress)
-npm run test:e2e       # interactive
-npm run test:e2e:ci    # CI mode
 ```
-
-**Note**: `NODE_OPTIONS=--openssl-legacy-provider` is required due to OpenSSL 3.0 compatibility issues with older webpack.
 
 ## Dependency: Coastline
 

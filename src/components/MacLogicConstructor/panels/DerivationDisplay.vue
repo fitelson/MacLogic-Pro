@@ -3,10 +3,19 @@
   <q-tree dense v-model:expanded="problemIds" :nodes="derivationTree" ref="derivation_tree" node-key="id" />
 </template>
 
-<script setup lang="ts">
+<script lang="ts">
+import { defineComponent } from 'vue'
 
-const { derivationTree, problemIds } = defineProps<{
-  derivationTree: any[],
-  problemIds: number[]
-}>()
+export default defineComponent({
+  props: {
+    derivationTree: {
+      type: Array,
+      required: true
+    },
+    problemIds: {
+      type: Array,
+      required: true
+    }
+  }
+})
 </script>
