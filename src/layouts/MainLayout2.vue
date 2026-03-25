@@ -298,7 +298,7 @@
 </template>
 
 <script setup lang="ts">
-import { Ref, ref, shallowRef, computed, watchEffect, watch, onMounted, onUnmounted, onErrorCaptured } from 'vue'
+import { Ref, ref, shallowRef, computed, watchEffect, watch, nextTick, onMounted, onUnmounted, onErrorCaptured } from 'vue'
 
 import CurrentProblemDisplay from 'src/components/MacLogicConstructor/panels/CurrentProblemDisplay.vue'
 import DerivationDisplay from 'src/components/MacLogicConstructor/panels/DerivationDisplay.vue'
@@ -499,12 +499,23 @@ const runAutoProve = async () => {
       const drawerWidth = 300
       const centerLeft = drawerWidth
       const centerRight = window.innerWidth - drawerWidth
-      const windowWidth = 400  // min-width of auto-proof-window
+      const estWidth = 400  // initial estimate; clamped after render
       autoProofPos.value = {
-        x: Math.round(centerLeft + (centerRight - centerLeft - windowWidth) / 2),
+        x: Math.round(centerLeft + (centerRight - centerLeft - estWidth) / 2),
         y: Math.round(window.innerHeight * 0.15),
       }
       showAutoProofDialog.value = true
+      // After render, clamp to actual element size so it stays fully in viewport
+      await nextTick()
+      const el = autoProofWindowRef.value
+      if (el) {
+        const elW = el.offsetWidth
+        const elH = el.offsetHeight
+        autoProofPos.value = {
+          x: Math.max(0, Math.min(autoProofPos.value.x, window.innerWidth - elW)),
+          y: Math.max(50, Math.min(autoProofPos.value.y, window.innerHeight - elH)),
+        }
+      }
     }
   } catch (e) {
     console.error('Auto-prove error:', e)
