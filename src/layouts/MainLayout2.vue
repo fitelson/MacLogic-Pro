@@ -373,12 +373,21 @@ let dragOffset = { x: 0, y: 0 }
 let autoProofNaturalSize = { w: 400, h: 200 }
 const autoProofMeasuring = ref(false)
 
-const autoProofWindowStyle = computed(() => ({
-  left: `${autoProofPos.value.x}px`,
-  top: `${autoProofPos.value.y}px`,
-  zIndex: autoProofZIndex.value,
-  ...(autoProofMeasuring.value ? { maxWidth: 'none', maxHeight: 'none' } : {}),
-}))
+const autoProofWindowStyle = computed(() => {
+  const style: Record<string, any> = {
+    left: `${autoProofPos.value.x}px`,
+    top: `${autoProofPos.value.y}px`,
+    zIndex: autoProofZIndex.value,
+  }
+  if (autoProofMeasuring.value) {
+    style.maxWidth = 'none'
+    style.maxHeight = 'none'
+  } else {
+    style.width = `${autoProofNaturalSize.w}px`
+    style.height = `${autoProofNaturalSize.h}px`
+  }
+  return style
+})
 
 const bringAutoProofToFront = () => {
   autoProofZIndex.value = 1000
