@@ -12,6 +12,10 @@ This software is based on [MacLogic](http://fitelson.org/maclogic.htm).
 
 ![Finished problem](readme_images/finished-problem.png)
 
+## Acknowledgments
+
+This project integrates the [Tree Proof Generator](https://www.umsu.de/trees/) by Wolfgang Schwarz ([GitHub](https://github.com/wo/tpg)) for automatic validity checking and countermodel generation. TPG is licensed under [GPL v3](https://www.gnu.org/licenses/gpl-3.0.html).
+
 ## Install the dependencies
 ```bash
 npm install
