@@ -370,13 +370,12 @@ const autoProofPos = ref({ x: 100, y: 100 })
 const autoProofZIndex = ref(1000)
 const autoProofWindowRef = ref<HTMLElement | null>(null)
 let dragOffset = { x: 0, y: 0 }
+let autoProofNaturalSize = { w: 400, h: 200 }
 
 const autoProofWindowStyle = computed(() => ({
   left: `${autoProofPos.value.x}px`,
   top: `${autoProofPos.value.y}px`,
   zIndex: autoProofZIndex.value,
-  maxWidth: `calc(100vw - ${autoProofPos.value.x}px)`,
-  maxHeight: `calc(100vh - ${autoProofPos.value.y}px)`,
 }))
 
 const bringAutoProofToFront = () => {
@@ -385,15 +384,12 @@ const bringAutoProofToFront = () => {
 
 const startDragAutoProof = (e: MouseEvent) => {
   dragOffset = { x: e.clientX - autoProofPos.value.x, y: e.clientY - autoProofPos.value.y }
-  const el = autoProofWindowRef.value
-  const elWidth = el ? el.offsetWidth : 400
-  const elHeight = el ? el.offsetHeight : 200
   const onMouseMove = (ev: MouseEvent) => {
     const newX = ev.clientX - dragOffset.x
     const newY = ev.clientY - dragOffset.y
     autoProofPos.value = {
-      x: Math.max(0, Math.min(newX, window.innerWidth - elWidth)),
-      y: Math.max(50, Math.min(newY, window.innerHeight - elHeight))
+      x: Math.max(0, Math.min(newX, window.innerWidth - autoProofNaturalSize.w)),
+      y: Math.max(50, Math.min(newY, window.innerHeight - autoProofNaturalSize.h))
     }
   }
   const onMouseUp = () => {
@@ -497,26 +493,28 @@ const runAutoProve = async () => {
     if (result === null) {
       autoProveFailed.value = true
     } else {
-      // Position window centered between the left and right drawers (each ~300px)
+      // Show window off-screen first to measure its natural size
+      autoProofPos.value = { x: -9999, y: -9999 }
+      showAutoProofDialog.value = true
+      await nextTick()
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      const el = autoProofWindowRef.value
+      const elW = el ? el.offsetWidth : 400
+      const elH = el ? el.offsetHeight : 200
+      autoProofNaturalSize = { w: elW, h: elH }
+      // Center between drawers, clamped to viewport
       const drawerWidth = 300
       const centerLeft = drawerWidth
       const centerRight = window.innerWidth - drawerWidth
-      const estWidth = 400  // initial estimate; clamped after render
       autoProofPos.value = {
-        x: Math.round(centerLeft + (centerRight - centerLeft - estWidth) / 2),
-        y: Math.round(window.innerHeight * 0.15),
-      }
-      showAutoProofDialog.value = true
-      // After render, clamp to actual element size so it stays fully in viewport
-      await nextTick()
-      const el = autoProofWindowRef.value
-      if (el) {
-        const elW = el.offsetWidth
-        const elH = el.offsetHeight
-        autoProofPos.value = {
-          x: Math.max(0, Math.min(autoProofPos.value.x, window.innerWidth - elW)),
-          y: Math.max(50, Math.min(autoProofPos.value.y, window.innerHeight - elH)),
-        }
+        x: Math.max(0, Math.min(
+          Math.round(centerLeft + (centerRight - centerLeft - elW) / 2),
+          window.innerWidth - elW
+        )),
+        y: Math.max(50, Math.min(
+          Math.round(window.innerHeight * 0.15),
+          window.innerHeight - elH
+        )),
       }
     }
   } catch (e) {
