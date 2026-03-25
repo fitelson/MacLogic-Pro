@@ -28,7 +28,7 @@
       </q-dialog>
     </div>
     <!-- Auto-generated proof window -->
-    <div v-if="showAutoProofDialog" class="auto-proof-window" :style="autoProofWindowStyle"
+    <div v-if="showAutoProofDialog" ref="autoProofWindowRef" class="auto-proof-window" :style="autoProofWindowStyle"
          @mousedown="bringAutoProofToFront">
       <div class="auto-proof-titlebar" @mousedown.prevent="startDragAutoProof">
         <span class="auto-proof-title">Automatically Generated Proof</span>
@@ -368,6 +368,7 @@ let autoProveAbort: (() => void) | null = null
 // Auto-proof window position and drag state
 const autoProofPos = ref({ x: 100, y: 100 })
 const autoProofZIndex = ref(1000)
+const autoProofWindowRef = ref<HTMLElement | null>(null)
 let dragOffset = { x: 0, y: 0 }
 
 const autoProofWindowStyle = computed(() => ({
@@ -382,12 +383,15 @@ const bringAutoProofToFront = () => {
 
 const startDragAutoProof = (e: MouseEvent) => {
   dragOffset = { x: e.clientX - autoProofPos.value.x, y: e.clientY - autoProofPos.value.y }
+  const el = autoProofWindowRef.value
+  const elWidth = el ? el.offsetWidth : 400
+  const elHeight = el ? el.offsetHeight : 200
   const onMouseMove = (ev: MouseEvent) => {
     const newX = ev.clientX - dragOffset.x
     const newY = ev.clientY - dragOffset.y
     autoProofPos.value = {
-      x: Math.max(-200, Math.min(newX, window.innerWidth - 200)),
-      y: Math.max(50, Math.min(newY, window.innerHeight - 50))
+      x: Math.max(0, Math.min(newX, window.innerWidth - elWidth)),
+      y: Math.max(50, Math.min(newY, window.innerHeight - elHeight))
     }
   }
   const onMouseUp = () => {
