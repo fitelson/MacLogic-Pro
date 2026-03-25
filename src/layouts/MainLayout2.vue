@@ -386,8 +386,8 @@ const startDragAutoProof = (e: MouseEvent) => {
     const newX = ev.clientX - dragOffset.x
     const newY = ev.clientY - dragOffset.y
     autoProofPos.value = {
-      x: Math.max(0, Math.min(newX, window.innerWidth - 100)),
-      y: Math.max(50, Math.min(newY, window.innerHeight - 40))
+      x: Math.max(-200, Math.min(newX, window.innerWidth - 200)),
+      y: Math.max(50, Math.min(newY, window.innerHeight - 50))
     }
   }
   const onMouseUp = () => {
