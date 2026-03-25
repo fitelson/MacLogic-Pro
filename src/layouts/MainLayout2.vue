@@ -390,13 +390,20 @@ const bringAutoProofToFront = () => {
   autoProofZIndex.value = 1000
 }
 
+const getDrawerBounds = () => {
+  const left = leftDrawerOpen.value ? 300 : 0
+  const right = window.innerWidth - 300  // right drawer is always open (persistent)
+  return { left, right }
+}
+
 const startDragAutoProof = (e: MouseEvent) => {
   dragOffset = { x: e.clientX - autoProofPos.value.x, y: e.clientY - autoProofPos.value.y }
   const onMouseMove = (ev: MouseEvent) => {
     const newX = ev.clientX - dragOffset.x
     const newY = ev.clientY - dragOffset.y
+    const bounds = getDrawerBounds()
     autoProofPos.value = {
-      x: Math.max(0, Math.min(newX, window.innerWidth - autoProofNaturalSize.w)),
+      x: Math.max(bounds.left, Math.min(newX, bounds.right - autoProofNaturalSize.w)),
       y: Math.max(50, Math.min(newY, window.innerHeight - autoProofNaturalSize.h))
     }
   }
@@ -511,20 +518,19 @@ const runAutoProve = async () => {
       const el = autoProofWindowRef.value
       const elW = el ? el.offsetWidth : 400
       const elH = el ? el.offsetHeight : 200
-      // Cap natural size to viewport dimensions
+      // Cap natural size to available space between drawers
+      const bounds = getDrawerBounds()
+      const availW = bounds.right - bounds.left
       autoProofNaturalSize = {
-        w: Math.min(elW, window.innerWidth),
+        w: Math.min(elW, availW),
         h: Math.min(elH, window.innerHeight - 50)
       }
       autoProofMeasuring.value = false
-      // Center between drawers, clamped to viewport
-      const drawerWidth = 300
-      const centerLeft = drawerWidth
-      const centerRight = window.innerWidth - drawerWidth
+      // Center between drawers
       autoProofPos.value = {
-        x: Math.max(0, Math.min(
-          Math.round(centerLeft + (centerRight - centerLeft - autoProofNaturalSize.w) / 2),
-          window.innerWidth - autoProofNaturalSize.w
+        x: Math.max(bounds.left, Math.min(
+          Math.round(bounds.left + (availW - autoProofNaturalSize.w) / 2),
+          bounds.right - autoProofNaturalSize.w
         )),
         y: Math.max(50, Math.min(
           Math.round(window.innerHeight * 0.15),
