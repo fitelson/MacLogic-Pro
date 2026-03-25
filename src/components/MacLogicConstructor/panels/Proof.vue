@@ -1,7 +1,6 @@
 <template>
   <div>
     <div class="row title no-wrap" data-cy="finishedText">
-      <div class="text-h5" style="display: inline;">Finished Constructing Proof</div>
       <div class="right_side float-right">
         <Transition name="fade">
           <div style="display: inline" v-if="disable_copy" class="q-mr-md">Copied!</div>
