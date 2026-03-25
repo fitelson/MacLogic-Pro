@@ -383,7 +383,12 @@ const bringAutoProofToFront = () => {
 const startDragAutoProof = (e: MouseEvent) => {
   dragOffset = { x: e.clientX - autoProofPos.value.x, y: e.clientY - autoProofPos.value.y }
   const onMouseMove = (ev: MouseEvent) => {
-    autoProofPos.value = { x: ev.clientX - dragOffset.x, y: ev.clientY - dragOffset.y }
+    const newX = ev.clientX - dragOffset.x
+    const newY = ev.clientY - dragOffset.y
+    autoProofPos.value = {
+      x: Math.max(0, Math.min(newX, window.innerWidth - 100)),
+      y: Math.max(0, Math.min(newY, window.innerHeight - 40))
+    }
   }
   const onMouseUp = () => {
     document.removeEventListener('mousemove', onMouseMove)
