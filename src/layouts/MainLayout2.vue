@@ -27,29 +27,22 @@
         </q-card>
       </q-dialog>
     </div>
-    <!-- Auto-generated proof dialog -->
-    <q-dialog v-model="showAutoProofDialog" persistent>
-      <q-card style="min-width: 600px; max-width: 90vw;">
-        <q-card-section>
-          <div class="text-h5">Automatically Generated Proof</div>
-        </q-card-section>
-        <q-card-section>
-          <proof
-            v-if="autoProofResult"
-            :proof="autoProofResult"
-            :statement_to_string="(s) => s"
-            :reason_map="constant_name_ml_reason"
-          />
-        </q-card-section>
-        <q-card-section v-if="autoDerivationData">
-          <div class="text-h5">Derivation</div>
-          <q-tree dense :expanded="autoDerivationData.ids" :nodes="autoDerivationData.nodes" node-key="id" />
-        </q-card-section>
-        <q-card-actions align="right">
-          <q-btn flat label="Dismiss" color="grey" @click="dismissAutoProof()" />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <!-- Auto-generated proof window -->
+    <div v-if="showAutoProofDialog" class="auto-proof-window" :style="autoProofWindowStyle"
+         @mousedown="bringAutoProofToFront">
+      <div class="auto-proof-titlebar" @mousedown.prevent="startDragAutoProof">
+        <span class="auto-proof-title">Automatically Generated Proof</span>
+        <q-btn flat dense round icon="close" size="sm" color="white" @click="dismissAutoProof()" />
+      </div>
+      <div class="auto-proof-body">
+        <proof
+          v-if="autoProofResult"
+          :proof="autoProofResult"
+          :statement_to_string="(s) => s"
+          :reason_map="constant_name_ml_reason"
+        />
+      </div>
+    </div>
     <div v-if="defined(state.error)">
       <div v-if="state.error.type === 'VariableAlreadyUsed'"></div>
       <div v-else-if="state.error.type === 'NoUnifyingConclusion'">
@@ -371,6 +364,34 @@ const autoProofResult = shallowRef<SerializedProofLine[] | null>(null)
 const autoProveFailed = ref(false)
 const showAutoProofDialog = ref(false)
 let autoProveAbort: (() => void) | null = null
+
+// Auto-proof window position and drag state
+const autoProofPos = ref({ x: 100, y: 100 })
+const autoProofZIndex = ref(1000)
+let dragOffset = { x: 0, y: 0 }
+
+const autoProofWindowStyle = computed(() => ({
+  left: `${autoProofPos.value.x}px`,
+  top: `${autoProofPos.value.y}px`,
+  zIndex: autoProofZIndex.value,
+}))
+
+const bringAutoProofToFront = () => {
+  autoProofZIndex.value = 1000
+}
+
+const startDragAutoProof = (e: MouseEvent) => {
+  dragOffset = { x: e.clientX - autoProofPos.value.x, y: e.clientY - autoProofPos.value.y }
+  const onMouseMove = (ev: MouseEvent) => {
+    autoProofPos.value = { x: ev.clientX - dragOffset.x, y: ev.clientY - dragOffset.y }
+  }
+  const onMouseUp = () => {
+    document.removeEventListener('mousemove', onMouseMove)
+    document.removeEventListener('mouseup', onMouseUp)
+  }
+  document.addEventListener('mousemove', onMouseMove)
+  document.addEventListener('mouseup', onMouseUp)
+}
 const autoProveTimeout = ref(10)
 const timeoutOptions = [
   { label: '5s', value: 5 },
@@ -482,71 +503,6 @@ const dismissAutoProof = () => {
   autoProveFailed.value = false
   autoProving.value = false
 }
-
-// Build a goal-decomposition derivation tree from auto-prover ProofLine[] output.
-// Filters out structural dependencies (Premise/Assumption references) so only
-// real subproof children appear — matching the interactive derivation tree style.
-const autoProofToDerivationTree = (proof: SerializedProofLine[]): { nodes: any[], ids: number[] } => {
-  if (proof.length === 0) return { nodes: [], ids: [] }
-  const lineMap: { [ln: number]: SerializedProofLine } = {}
-  for (const line of proof) lineMap[line.line_number] = line
-
-  let nextId = 0
-  const allIds: number[] = []
-
-  const lineToSeqStr = (line: SerializedProofLine): string => {
-    const aStrs = line.assumption_lines
-      .map(aln => lineMap[aln])
-      .filter(l => l !== undefined)
-      .map(l => l.statement)
-    const cStr = line.statement
-    return aStrs.length > 0 ? `${aStrs.join(', ')} ⊢ ${cStr}` : `⊢ ${cStr}`
-  }
-
-  const visited = new Set<number>()
-  const buildNode = (lineNum: number): any => {
-    const line = lineMap[lineNum]
-    if (!line) return null
-    const id = nextId++
-    allIds.push(id)
-    const seqStr = lineToSeqStr(line)
-
-    // Premise or Assumption or no deps: simple leaf
-    if (line.reason === 'Premise' || line.reason === 'Assumption' || line.dependencies.length === 0) {
-      return { id, label: `${seqStr} ■` }
-    }
-
-    const ruleName = constant_name_ml_reason(line.reason)
-
-    // Filter structural deps (Premise/Assumption — inputs, not subgoals)
-    const subgoalDeps = line.dependencies.filter(d => {
-      const dep = lineMap[d]
-      return dep && dep.reason !== 'Premise' && dep.reason !== 'Assumption'
-    })
-
-    // All deps were structural: leaf with rule annotation
-    if (subgoalDeps.length === 0) {
-      return { id, label: `${seqStr} | ${ruleName} ■` }
-    }
-
-    // Prevent infinite loops on shared deps
-    if (visited.has(lineNum)) return { id, label: `${seqStr} ■` }
-    visited.add(lineNum)
-    const children = subgoalDeps.map(d => buildNode(d)).filter(n => n !== null)
-    visited.delete(lineNum)
-
-    if (children.length === 0) return { id, label: `${seqStr} | ${ruleName} ■` }
-    return { id, label: `${seqStr} | Using ${ruleName}`, children, expanded: true, expandable: true }
-  }
-
-  const root = buildNode(proof[proof.length - 1].line_number)
-  return { nodes: root ? [root] : [], ids: allIds }
-}
-
-const autoDerivationData = computed(() => {
-  if (!autoProofResult.value) return null
-  return autoProofToDerivationTree(autoProofResult.value)
-})
 
 const start = (s: Sequent) => {
   ic.value.restart()
@@ -886,3 +842,45 @@ const assert_def = <T>(t: T | undefined | null): T => {
   return t
 }
 </script>
+
+<style scoped>
+.auto-proof-window {
+  position: fixed;
+  min-width: 400px;
+  max-width: 90vw;
+  max-height: 80vh;
+  background: white;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.auto-proof-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 6px 14px;
+  background: #424242;
+  cursor: grab;
+  user-select: none;
+}
+
+.auto-proof-titlebar:active {
+  cursor: grabbing;
+}
+
+.auto-proof-title {
+  color: white;
+  font-weight: 500;
+  font-size: 14px;
+}
+
+.auto-proof-body {
+  padding: 16px;
+  overflow: auto;
+  max-height: calc(80vh - 40px);
+}
+</style>
