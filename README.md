@@ -2,7 +2,7 @@
 
 An Educational Proof Assistant for learning Natural Deduction, currently hosted [here](https://fitelson.org/ml2).
 
-This software is based on [MacLogic](http://fitelson.org/maclogic.htm).
+This software is based on [MacLogic II](https://github.com/imapersonman/MacLogic2-Quasar) by Koissi Adjorlolo.
 
 ## Contributors
 
