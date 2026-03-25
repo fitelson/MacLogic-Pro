@@ -1,6 +1,6 @@
 # MacLogic Pro
 
-An Educational Proof Assistant for learning Natural Deduction, currently hosted [here](fitelson.org/ml2).
+An Educational Proof Assistant for learning Natural Deduction, currently hosted [here](https://fitelson.org/ml2).
 
 This software is based on [MacLogic](http://fitelson.org/maclogic.htm).
 
@@ -16,28 +16,16 @@ This software is based on [MacLogic](http://fitelson.org/maclogic.htm).
 
 This project integrates the [Tree Proof Generator](https://www.umsu.de/trees/) by Wolfgang Schwarz ([GitHub](https://github.com/wo/tpg)) for automatic validity checking and countermodel generation. TPG is licensed under [GPL v3](https://www.gnu.org/licenses/gpl-3.0.html).
 
-## Install the dependencies
-```bash
-npm install
-```
-
-### Add [Coastline](https://github.com/imapersonman/coastline) as a local dependency
+## Setup
 
 ```bash
-cd ../path/to/place/coastline
-git clone https://github.com/imapersonman/coastline.git
-npm install --save ../path/to/place/coastline
+npm install        # install dependencies (includes Coastline from GitHub)
+npx quasar dev     # development server (localhost:8080)
+npx quasar build   # production build (outputs to ml2/)
 ```
 
-### Start the app in development mode (hot-code reloading, error reporting, etc.)
-```bash
-quasar dev
-```
+See [Configuring quasar.config.js](https://v2.quasar.dev/quasar-cli/quasar-conf-js).
 
-### Build the app for production
-```bash
-quasar build
-```
+## License
 
-### Customize the configuration
-See [Configuring quasar.conf.js](https://v2.quasar.dev/quasar-cli/quasar-conf-js).
+[GPL v3](LICENSE)
