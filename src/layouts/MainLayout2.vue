@@ -27,6 +27,29 @@
         </q-card>
       </q-dialog>
     </div>
+    <!-- Auto-generated proof dialog -->
+    <q-dialog v-model="showAutoProofDialog" persistent>
+      <q-card style="min-width: 600px; max-width: 90vw;">
+        <q-card-section>
+          <div class="text-h5">Automatically Generated Proof</div>
+        </q-card-section>
+        <q-card-section>
+          <proof
+            v-if="autoProofResult"
+            :proof="autoProofResult"
+            :statement_to_string="(s) => s"
+            :reason_map="constant_name_ml_reason"
+          />
+        </q-card-section>
+        <q-card-section v-if="autoDerivationData">
+          <div class="text-h5">Derivation</div>
+          <q-tree dense :expanded="autoDerivationData.ids" :nodes="autoDerivationData.nodes" node-key="id" />
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat label="Dismiss" color="grey" @click="dismissAutoProof()" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
     <div v-if="defined(state.error)">
       <div v-if="state.error.type === 'VariableAlreadyUsed'"></div>
       <div v-else-if="state.error.type === 'NoUnifyingConclusion'">
@@ -224,18 +247,6 @@
                 possibly invalid
               </q-chip>
             </div>
-            <!-- Auto-generated proof display -->
-            <div v-if="autoProofResult && state.mode === 'EnterTactic'" class="q-mt-md">
-              <div class="row items-center q-mb-sm">
-                <div class="text-subtitle1 text-weight-bold">Computer-Generated Proof</div>
-                <q-btn flat dense label="Dismiss" color="grey" class="q-ml-sm" @click="dismissAutoProof()" />
-              </div>
-              <proof
-                :proof="autoProofResult"
-                :statement_to_string="(s) => s"
-                :reason_map="constant_name_ml_reason"
-              />
-            </div>
             <!-- Auto-prove failed message -->
             <div v-if="autoProveFailed && !autoProofResult && state.mode === 'EnterTactic'" class="q-mt-sm">
               <q-chip color="warning" text-color="white" icon="warning" size="sm" removable @remove="autoProveFailed = false">
@@ -258,11 +269,7 @@
 
         <template v-slot:after v-if="state.mode === 'EnterTactic' || state.mode === 'Finished'">
           <div class="q-pa-md">
-            <template v-if="autoDerivationData && state.mode === 'EnterTactic'">
-              <div class="text-h5">Derivation</div>
-              <q-tree dense :expanded="autoDerivationData.ids" :nodes="autoDerivationData.nodes" node-key="id" />
-            </template>
-            <derivation-display v-else :derivation-tree="derivation_tree" :problem-ids="expanded_derivation_ids"></derivation-display>
+            <derivation-display :derivation-tree="derivation_tree" :problem-ids="expanded_derivation_ids"></derivation-display>
           </div>
         </template>
 
@@ -362,6 +369,7 @@ let validityCheckGeneration = 0  // Counter to ignore stale results
 const autoProving = ref(false)
 const autoProofResult = shallowRef<SerializedProofLine[] | null>(null)
 const autoProveFailed = ref(false)
+const showAutoProofDialog = ref(false)
 let autoProveAbort: (() => void) | null = null
 const autoProveTimeout = ref(10)
 const timeoutOptions = [
@@ -456,6 +464,8 @@ const runAutoProve = async () => {
     autoProofResult.value = result
     if (result === null) {
       autoProveFailed.value = true
+    } else {
+      showAutoProofDialog.value = true
     }
   } catch (e) {
     console.error('Auto-prove error:', e)
@@ -467,6 +477,7 @@ const runAutoProve = async () => {
 
 const dismissAutoProof = () => {
   if (autoProveAbort) { autoProveAbort(); autoProveAbort = null }
+  showAutoProofDialog.value = false
   autoProofResult.value = null
   autoProveFailed.value = false
   autoProving.value = false
