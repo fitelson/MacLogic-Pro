@@ -375,6 +375,8 @@ const autoProofWindowStyle = computed(() => ({
   left: `${autoProofPos.value.x}px`,
   top: `${autoProofPos.value.y}px`,
   zIndex: autoProofZIndex.value,
+  maxWidth: `calc(100vw - ${autoProofPos.value.x}px)`,
+  maxHeight: `calc(100vh - ${autoProofPos.value.y}px)`,
 }))
 
 const bringAutoProofToFront = () => {
