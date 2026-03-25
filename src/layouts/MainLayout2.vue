@@ -526,12 +526,9 @@ const runAutoProve = async () => {
         h: Math.min(elH, window.innerHeight - 50)
       }
       autoProofMeasuring.value = false
-      // Center between drawers
+      // Align to right side of available area
       autoProofPos.value = {
-        x: Math.max(bounds.left, Math.min(
-          Math.round(bounds.left + (availW - autoProofNaturalSize.w) / 2),
-          bounds.right - autoProofNaturalSize.w
-        )),
+        x: Math.max(bounds.left, bounds.right - autoProofNaturalSize.w),
         y: Math.max(50, Math.min(
           Math.round(window.innerHeight * 0.15),
           window.innerHeight - autoProofNaturalSize.h
