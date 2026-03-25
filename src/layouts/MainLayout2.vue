@@ -371,11 +371,13 @@ const autoProofZIndex = ref(1000)
 const autoProofWindowRef = ref<HTMLElement | null>(null)
 let dragOffset = { x: 0, y: 0 }
 let autoProofNaturalSize = { w: 400, h: 200 }
+const autoProofMeasuring = ref(false)
 
 const autoProofWindowStyle = computed(() => ({
   left: `${autoProofPos.value.x}px`,
   top: `${autoProofPos.value.y}px`,
   zIndex: autoProofZIndex.value,
+  ...(autoProofMeasuring.value ? { maxWidth: 'none', maxHeight: 'none' } : {}),
 }))
 
 const bringAutoProofToFront = () => {
@@ -494,6 +496,8 @@ const runAutoProve = async () => {
       autoProveFailed.value = true
     } else {
       // Show window off-screen first to measure its natural size
+      // Render off-screen with no max-width/max-height to measure natural size
+      autoProofMeasuring.value = true
       autoProofPos.value = { x: -9999, y: -9999 }
       showAutoProofDialog.value = true
       await nextTick()
@@ -501,19 +505,24 @@ const runAutoProve = async () => {
       const el = autoProofWindowRef.value
       const elW = el ? el.offsetWidth : 400
       const elH = el ? el.offsetHeight : 200
-      autoProofNaturalSize = { w: elW, h: elH }
+      // Cap natural size to viewport dimensions
+      autoProofNaturalSize = {
+        w: Math.min(elW, window.innerWidth),
+        h: Math.min(elH, window.innerHeight - 50)
+      }
+      autoProofMeasuring.value = false
       // Center between drawers, clamped to viewport
       const drawerWidth = 300
       const centerLeft = drawerWidth
       const centerRight = window.innerWidth - drawerWidth
       autoProofPos.value = {
         x: Math.max(0, Math.min(
-          Math.round(centerLeft + (centerRight - centerLeft - elW) / 2),
-          window.innerWidth - elW
+          Math.round(centerLeft + (centerRight - centerLeft - autoProofNaturalSize.w) / 2),
+          window.innerWidth - autoProofNaturalSize.w
         )),
         y: Math.max(50, Math.min(
           Math.round(window.innerHeight * 0.15),
-          window.innerHeight - elH
+          window.innerHeight - autoProofNaturalSize.h
         )),
       }
     }
@@ -876,8 +885,8 @@ const assert_def = <T>(t: T | undefined | null): T => {
 .auto-proof-window {
   position: fixed;
   min-width: 400px;
-  max-width: 90vw;
-  max-height: 80vh;
+  max-width: calc(100vw - 10px);
+  max-height: calc(100vh - 60px);
   background: white;
   border: 1px solid #ccc;
   border-radius: 6px;
@@ -910,6 +919,6 @@ const assert_def = <T>(t: T | undefined | null): T => {
 .auto-proof-body {
   padding: 16px;
   overflow: auto;
-  max-height: calc(80vh - 40px);
+  max-height: calc(100vh - 100px);
 }
 </style>
