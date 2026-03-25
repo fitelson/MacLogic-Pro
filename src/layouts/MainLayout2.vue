@@ -486,10 +486,15 @@ const runAutoProve = async () => {
     if (result === null) {
       autoProveFailed.value = true
     } else {
-      // Position window centered on the right half of the viewport
-      const vw = window.innerWidth
-      const vh = window.innerHeight
-      autoProofPos.value = { x: Math.round(vw * 0.5), y: Math.round(vh * 0.15) }
+      // Position window centered between the left and right drawers (each ~300px)
+      const drawerWidth = 300
+      const centerLeft = drawerWidth
+      const centerRight = window.innerWidth - drawerWidth
+      const windowWidth = 400  // min-width of auto-proof-window
+      autoProofPos.value = {
+        x: Math.round(centerLeft + (centerRight - centerLeft - windowWidth) / 2),
+        y: Math.round(window.innerHeight * 0.15),
+      }
       showAutoProofDialog.value = true
     }
   } catch (e) {
