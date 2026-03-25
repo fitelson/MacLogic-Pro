@@ -28,7 +28,7 @@
       </q-dialog>
     </div>
     <!-- Auto-generated proof window -->
-    <div v-if="showAutoProofDialog" ref="autoProofWindowRef" class="auto-proof-window" :style="autoProofWindowStyle"
+    <div v-if="showAutoProofDialog" ref="autoProofWindowRef" class="auto-proof-window" :class="{ 'auto-proof-measuring': autoProofMeasuring }" :style="autoProofWindowStyle"
          @mousedown="bringAutoProofToFront">
       <div class="auto-proof-titlebar" @mousedown.prevent="startDragAutoProof">
         <span class="auto-proof-title">Automatically Generated Proof</span>
@@ -379,10 +379,7 @@ const autoProofWindowStyle = computed(() => {
     top: `${autoProofPos.value.y}px`,
     zIndex: autoProofZIndex.value,
   }
-  if (autoProofMeasuring.value) {
-    style.maxWidth = 'none'
-    style.maxHeight = 'none'
-  } else {
+  if (!autoProofMeasuring.value) {
     style.width = `${autoProofNaturalSize.w}px`
     style.height = `${autoProofNaturalSize.h}px`
   }
@@ -903,6 +900,17 @@ const assert_def = <T>(t: T | undefined | null): T => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.auto-proof-measuring {
+  max-width: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.auto-proof-measuring .auto-proof-body {
+  overflow: visible !important;
+  max-height: none !important;
 }
 
 .auto-proof-titlebar {
