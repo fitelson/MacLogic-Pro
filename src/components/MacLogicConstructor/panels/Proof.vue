@@ -1,12 +1,10 @@
 <template>
   <div>
-    <div class="row title no-wrap" data-cy="finishedText">
-      <div class="right_side float-right">
-        <Transition name="fade">
-          <div style="display: inline" v-if="disable_copy" class="q-mr-md">Copied!</div>
-        </Transition>
-        <q-btn label="Copy to Clipboard" @click="copy_proof_to_clipboard(proof_display)" />
-      </div>
+    <div class="row justify-end q-mb-sm" data-cy="finishedText">
+      <Transition name="fade">
+        <div style="display: inline" v-if="disable_copy" class="q-mr-md self-center">Copied!</div>
+      </Transition>
+      <q-btn label="Copy to Clipboard" @click="copy_proof_to_clipboard(proof_display)" />
     </div>
     <div class="q-mt-md row no-wrap">
       <div class="column q-mr-xl text-no-wrap">
@@ -69,14 +67,6 @@ const copy_proof_to_clipboard = (pd: ProofLineDisplay[]) => {
 </script>
 
 <style scoped>
-.title {
-  display: inline;
-}
-
-.right_side {
-  display: inline;
-}
-
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 0.2s ease;
