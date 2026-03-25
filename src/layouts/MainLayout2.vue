@@ -486,6 +486,10 @@ const runAutoProve = async () => {
     if (result === null) {
       autoProveFailed.value = true
     } else {
+      // Position window centered on the right half of the viewport
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      autoProofPos.value = { x: Math.round(vw * 0.5), y: Math.round(vh * 0.15) }
       showAutoProofDialog.value = true
     }
   } catch (e) {
