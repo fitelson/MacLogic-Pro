@@ -8,7 +8,7 @@ MacLogic Pro is a fork of [MacLogic II](https://github.com/imapersonman/MacLogic
 
 Key features:
 - Interactive proof construction with natural deduction rules
-- **Automatic proof generation** ("Auto Prove" button) for propositional and first-order logic
+- **Automatic proof generation** ("Auto Prove" button) for propositional and first-order logic — applies to the current subproblem, not just the initial problem
 - Automatic validity checking via integrated TPG (Tree Proof Generator) tableau prover
 - Countermodel display for invalid arguments
 - Context-sensitive rule display (propositional vs first-order)
@@ -85,8 +85,8 @@ Automatic proof generator for propositional and first-order logic using only bas
   - `auto-prover-async.ts` provides Promise-based API with abort support
   - Worker serializes proof lines (Ast → display strings) before posting back
 - Tests: `test/jest/auto_prover.test.ts`
-- UI: "Auto Prove" button + timeout selector (5/10/30/60s) in footer of MainLayout2.vue
-- **Derivation tree**: When auto-prove succeeds, the Derivation panel displays a tree reconstructed from the proof's dependency graph via `autoProofToDerivationTree()` in MainLayout2.vue. Each node shows `assumptions ⊢ conclusion | Using RULE`, leaves show `■`. Dismissed with the proof.
+- UI: "Auto Prove" button + timeout selector (5/10/30/60s) in footer of MainLayout2.vue. Auto Prove targets the **current subproblem** (whatever open subgoal is active), not just the initial proof problem.
+- **Auto-proof window**: When auto-prove succeeds, the proof displays in a draggable floating window (positioned right-aligned between the left and right drawers). The window is constrained to stay within the available area between drawers. Natural content size is measured off-screen with CSS constraints removed, then capped to the available space. Includes "Copy to Clipboard" button.
 
 ### TPG Integration (`src/lib/tpg/`)
 

@@ -486,20 +486,20 @@ const can_run_tactic = computed(() =>
 
 const canAutoProve = computed(() =>
   state.value.mode === 'EnterTactic' &&
-  defined(state.value.main_problem) &&
+  defined(current_problem.value) &&
   !autoProving.value &&
   validityResult.value?.valid !== false
 )
 
 const runAutoProve = async () => {
-  if (!state.value.main_problem) return
+  if (!defined(current_problem.value)) return
   autoProving.value = true
   autoProofResult.value = null
   autoProveFailed.value = false
   // Cancel any in-progress search
   if (autoProveAbort) { autoProveAbort(); autoProveAbort = null }
   try {
-    const [as, c] = main_problem_string_split.value
+    const [as, c] = current_problem_string.value.split('⊢').map((s) => s.trim())
     const { promise, abort } = autoProveAsync(as, c, autoProveTimeout.value * 1000)
     autoProveAbort = abort
     const result = await promise
