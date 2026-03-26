@@ -31,7 +31,7 @@
     <div v-if="showAutoProofDialog" ref="autoProofWindowRef" class="auto-proof-window" :class="{ 'auto-proof-measuring': autoProofMeasuring }" :style="autoProofWindowStyle"
          @mousedown="bringAutoProofToFront">
       <div class="auto-proof-titlebar" @mousedown.prevent="startDragAutoProof">
-        <span class="auto-proof-title">Automatically Generated Proof</span>
+        <span class="auto-proof-title">Automatically Generated Proof of Current Problem</span>
         <q-btn flat dense round icon="close" size="sm" color="white" @click="dismissAutoProof()" />
       </div>
       <div class="auto-proof-body">

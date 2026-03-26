@@ -86,7 +86,7 @@ Automatic proof generator for propositional and first-order logic using only bas
   - Worker serializes proof lines (Ast → display strings) before posting back
 - Tests: `test/jest/auto_prover.test.ts`
 - UI: "Auto Prove" button + timeout selector (5/10/30/60s) in footer of MainLayout2.vue. Auto Prove targets the **current subproblem** (whatever open subgoal is active), not just the initial proof problem.
-- **Auto-proof window**: When auto-prove succeeds, the proof displays in a draggable floating window (positioned right-aligned between the left and right drawers). The window is constrained to stay within the available area between drawers. Natural content size is measured off-screen with CSS constraints removed, then capped to the available space. Includes "Copy to Clipboard" button.
+- **Auto-proof window**: When auto-prove succeeds, the proof displays in a draggable floating window titled "Automatically Generated Proof of Current Problem" (positioned right-aligned between the left and right drawers). The window is constrained to stay within the available area between drawers. Natural content size is measured off-screen with CSS constraints removed, then capped to the available space. Includes "Copy to Clipboard" button.
 
 ### TPG Integration (`src/lib/tpg/`)
 
