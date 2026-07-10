@@ -63,7 +63,7 @@ function ctxEntries(ctx: Ctx): [string, Ast][] {
     const entries: [string, Ast][] = []
     let current: Ctx = ctx
     while (!current.is_empty()) {
-        entries.push(current.head() as [string, Ast])
+        entries.push(current.head())
         current = current.tail()
     }
     return entries.reverse() // match mk_map order: oldest first

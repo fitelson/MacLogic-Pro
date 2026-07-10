@@ -8,7 +8,7 @@
       <q-card-section>
         <q-card>
           <q-card-section class="column">
-            <q-radio v-for="(uaDisplay, index) in unifyingAssumptionDisplays" @keyup="selectedAssumption(index)" class="row" v-model="ua_index" :label="uaDisplay" :val="index" :data-cy="`uaIndex${index}`"></q-radio>
+            <q-radio v-for="(uaDisplay, index) in unifyingAssumptionDisplays" :key="index" @keyup="selectedAssumption(index)" class="row" v-model="ua_index" :label="uaDisplay" :val="index" :data-cy="`uaIndex${index}`"></q-radio>
           </q-card-section>
         </q-card>
       </q-card-section>
@@ -39,7 +39,7 @@ const { unifyingAssumptionDisplays } = props
 
 const keyup_event_listener = (event) => {
   event.stopPropagation()
-  if (event.code === 'Enter' && okayButton !== null && dialog.value !== null) {
+  if (event.code === 'Enter' && okayButton.value !== null && dialog.value !== null) {
     // @ts-ignore
     okayButton.value.click()
     // @ts-ignore

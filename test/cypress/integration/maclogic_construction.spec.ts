@@ -2,7 +2,7 @@ import { defined, first, is_empty, rest } from 'coastline/src/utilities'
 import { root_directory } from 'assets/maclogic_problems'
 import { is_problem_description, is_problem_directory, ProblemCommand, ProblemDescription, ProblemDirectory, ProblemEntry } from 'src/components/MacLogicConstructor/problem_browser'
 
-const to_visit = ''
+const to_visit = '#/'
 const valid_variable_names = ['q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z']
 const valid_constant_names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p']
 
@@ -77,7 +77,9 @@ it.skip('playground', () => {
     assert_finished()
 })
 
-describe('tests generated from folder structure', () => {
+const describeGenerated = Cypress.env('SKIP_GENERATED') ? describe.skip : describe
+
+describeGenerated('tests generated from folder structure', () => {
     before(() => {
         cy.visit(to_visit)
     })
@@ -101,6 +103,7 @@ const check_okay_clickable = (okay_button: string, input_elements_and_values: [s
 describe('special cases', () => {
     beforeEach(() => {
         cy.visit(to_visit)
+        cy.reload()
     })
     it('disables OK on empty and on invalid constant name, and enables it for good stuff', () => {
         start_problem('A → Gb, A', '\\ExGx')
@@ -116,6 +119,7 @@ describe('special cases', () => {
         cy.get('[data-cy=assumptionsText]').type('A')
         cy.get('[data-cy=conclusionText]').type('B')
         cy.get('[data-cy=start]').click()
+        cy.get('[data-cy=dismissInvalid]').click()
         cy.get('[data-cy=newProblem]').click()
     })
     it('disables the okay button when a substitution instance is invalid and enables it when it is valid', () => {
@@ -148,7 +152,7 @@ describe('special cases', () => {
         cy.get('[data-cy=conclusionText]').type('a')
     })
     it('disables the okay button when QS1-QS4 is given an invalid set of inputs and enabled otherwise', () => {
-        start_problem('A', 'B')
+        start_problem('(∀x)Fx, A', 'B → A')
         const enabled = [
             ...valid_variable_names.map((n) => [n, `F${n}`]),
         ]
@@ -170,7 +174,7 @@ describe('special cases', () => {
         // run('qs4')
     })
     it('disables the okay button when ave and avu is given an invalid set of inputs and enabled otherwise', () => {
-        start_problem('A', 'B')
+        start_problem('(∀x)Fx, A', 'B → A')
         const enabled = [
             ...valid_variable_names.map((n) => [n, n === 'x' ? 'y' : 'x', `F${n}`]),
         ]
@@ -304,13 +308,13 @@ describe('special cases', () => {
         run_tactic('foralli')
         cy.get('[data-cy=noUnifyingConclusionFoundDialog]')
     })
-    it('complains when no unifying assumption has been found for foralli in ∀x(Fx → Gx), Fa ⊢ ∀x(~Gx → Hx)', () => {
-        start_problem('∀x(Fx → Gx), Fa', '∀x(~Gx → Hx)')
+    it('complains when existsi cannot unify with a universal conclusion', () => {
+        start_problem('(∀x)(~Gx → Hx) & A', '(∀x)(~Gx → Hx)')
         run_tactic('existsi')
         cy.get('[data-cy=noUnifyingConclusionFoundDialog]')
     })
     it('complains when a bound variable is given to an AnyFreeVariable dialog', () => {
-        start_problem('', '\\Ex\\Ey(Fx & Gy)')
+        start_problem('(\\Ex\\Ey(Fx & Gy)) & A', '\\Ex\\Ey(Fx & Gy)')
         run_tactic('existsi')
         cy.get('[data-cy=anyVariableInput]').type('y')
         cy.get('[data-cy=closeAnyVariableDialog]').should('be.disabled')
@@ -351,9 +355,12 @@ const cancel_tactic = () => {
 
 const start_problem = (assumptions: string, conclusion: string) => {
     cy.get('[data-cy=newProblem]').click()
-    if (assumptions !== '')
-    cy.get('[data-cy=assumptionsText]').clear().type(assumptions, { parseSpecialCharSequences: false })
-    cy.get('[data-cy=conclusionText]').clear().type(conclusion, { parseSpecialCharSequences: false })
+    if (assumptions !== '') {
+        cy.get('[data-cy=assumptionsText]').clear()
+        cy.get('[data-cy=assumptionsText]').type(assumptions, { parseSpecialCharSequences: false })
+    }
+    cy.get('[data-cy=conclusionText]').clear()
+    cy.get('[data-cy=conclusionText]').type(conclusion, { parseSpecialCharSequences: false })
     cy.get('[data-cy=start]').click()
 }    
 
@@ -369,15 +376,18 @@ const respond_with_unifying_assumption_index = (uai: number) => {
 
 const respond_with_sequent_or_theorem_substitution = (...substitutions: [string, string][]) => {
     for (const [id, ast_string] of substitutions) {
-        cy.get(`[data-cy=substitution${id}]`).clear().type(ast_string)
+        cy.get(`[data-cy=substitution${id}]`).clear()
+        cy.get(`[data-cy=substitution${id}]`).type(ast_string)
     }
     if (substitutions.length !== 0)
         cy.get('[data-cy=closeSequentOrTheoremSubstitutionDialog]').click()
 }
 
 const respond_with_quantifier_shift_substitution = (variable: string, scope: string) => {
-    cy.get('[data-cy=variable]').clear().type(variable)
-    cy.get('[data-cy=scope]').clear().type(scope)
+    cy.get('[data-cy=variable]').clear()
+    cy.get('[data-cy=variable]').type(variable)
+    cy.get('[data-cy=scope]').clear()
+    cy.get('[data-cy=scope]').type(scope)
     cy.get('[data-cy=closeQuantifierShiftSubstitutionDialog]').click()
 }
 
@@ -392,8 +402,10 @@ const respond_with_unused_variable_index = (uvi: number) => {
 }
 
 const respond_with_any_variable_name = (name: string) => {
-    if (name !== '')
-        cy.get('[data-cy=anyVariableInput]').clear().type(name)
+    if (name !== '') {
+        cy.get('[data-cy=anyVariableInput]').clear()
+        cy.get('[data-cy=anyVariableInput]').type(name)
+    }
     cy.get('[data-cy=closeAnyVariableDialog]').click()
 }
 

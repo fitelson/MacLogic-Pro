@@ -9,9 +9,9 @@
       <q-card-section>
         <q-card>
           <q-card-section class="column">
-            <div class="row" v-for="(variable_id, index) in variableIds">
+            <div class="row" v-for="(variable_id, index) in variableIds" :key="variable_id">
               <!-- <q-input class="col-12" :rules="[is_valid_prop_substitution_string]" v-model="sequent_substitutions[variable_id]" :label="`${variable_id}`" :key="index" :data-cy="`substitution${variable_id}`"></q-input> -->
-              <q-input class="col-12" :autofocus="index === 0" :error="!is_valid_substitution_at_variable_id(variable_id)" v-model="sequent_substitutions[variable_id]" :label="`${variable_id}`" :key="index" :data-cy="`substitution${variable_id}`"></q-input>
+              <q-input class="col-12" :autofocus="index === 0" :error="!is_valid_substitution_at_variable_id(variable_id)" v-model="sequent_substitutions[variable_id]" :label="`${variable_id}`" :data-cy="`substitution${variable_id}`"></q-input>
             </div>
           </q-card-section>
         </q-card>

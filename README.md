@@ -19,10 +19,25 @@ This project integrates the [Tree Proof Generator](https://www.umsu.de/trees/) b
 ## Setup
 
 ```bash
-npm install        # install dependencies (includes Coastline from GitHub)
-npx quasar dev     # development server (localhost:8080)
-npx quasar build   # production build (outputs to ml2/)
+npm install       # install dependencies (includes Coastline from GitHub)
+npm run dev       # development server (localhost:8080/ml2/)
+npm run build     # production build (outputs to ml2/)
 ```
+
+## Validation
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run test:e2e:ci
+npm run build
+```
+
+The Cypress curriculum suite is intentionally stateful, so `testIsolation` is
+disabled in `cypress.config.ts`. TypeScript checks exclude diagnostics emitted
+inside the third-party Coastline package while checking the application and
+test sources normally.
 
 See [Configuring quasar.config.js](https://v2.quasar.dev/quasar-cli/quasar-conf-js).
 

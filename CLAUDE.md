@@ -23,23 +23,29 @@ npm install
 npx quasar dev
 
 # Production build (outputs to ml2/)
-npx quasar build
+npm run build
 
 # Linting
 npm run lint
 
+# TypeScript (application/tests; excludes third-party Coastline diagnostics)
+npm run typecheck
+
 # Unit tests (Jest)
 npm test
+
+# Cypress end-to-end tests (starts and stops the development server)
+npm run test:e2e:ci
 ```
 
 ## Dependency: Coastline
 
-This project requires [Coastline](https://github.com/imapersonman/coastline) as a local dependency for AST manipulation and unification. Clone it adjacent to this project:
+This project requires [Coastline](https://github.com/imapersonman/coastline) for AST manipulation and unification. It is installed directly from GitHub by `npm install`.
 
-```bash
-git clone https://github.com/imapersonman/coastline.git ../coastline
-npm install --save ../coastline
-```
+Coastline's published source targets an older TypeScript version. The
+repository's `scripts/typecheck.cjs` therefore excludes semantic diagnostics
+originating inside `node_modules/coastline` while retaining checks for local
+application and test code.
 
 ## Architecture
 
@@ -121,9 +127,12 @@ Renders countermodels in textbook style:
 ## Key Technical Details
 
 - **Validity timeout**: 10 seconds; shows "possibly invalid" (yellow) on timeout
+- **Validity caching**: Only definitive valid/invalid results are cached; timeouts, unknown results, and errors are retried
+- **TPG errors**: Parser/prover failures are unknown (`valid: null`), never logical invalidity
 - **Standard interpretation**: Constants always denote distinct objects; automatically enforced via inequality constraints
 - **Absurd handling**: ⋏ converts to `(Zfalsum ∧ ¬Zfalsum)` for TPG compatibility
 - **DPLL-only models**: Only DPLL-produced countermodels are trusted; branch-based extraction is fallback only
+- **Auto-prover lifecycle**: Every request is generation-guarded and cancelled on problem changes, dismissal, and unmount; aborts reject with `AbortError`
 
 ## Testing
 
@@ -131,6 +140,19 @@ Renders countermodels in textbook style:
 |-------|-----------|----------|
 | Unit | Jest | `test/jest/*.test.ts` |
 | E2E | Cypress | `test/cypress/` |
+
+The Cypress curriculum suite deliberately carries one application session
+across generated cases, so `testIsolation: false` in `cypress.config.ts` is a
+required test invariant.
+
+### Verified Baseline (2026-07-10)
+
+- Jest: 19 suites, 1,232 tests passed
+- Cypress: 253 generated curriculum cases plus 22 focused cases passed
+- Lint, typecheck, production build, and `git diff --check` passed
+- `npm audit --omit=dev`: zero production vulnerabilities
+- Two Cypress tests remain explicitly skipped: `playground` and the redo-stack
+  dialog case
 
 ## Deployment
 

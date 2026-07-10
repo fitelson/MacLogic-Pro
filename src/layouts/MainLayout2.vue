@@ -164,7 +164,7 @@
         </q-card-section>
 
         <q-card-actions align="right">
-          <q-btn flat label="Dismiss" color="primary" v-close-popup />
+          <q-btn flat label="Dismiss" color="primary" data-cy="dismissInvalid" v-close-popup />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -235,6 +235,9 @@
               </q-chip>
               <q-chip v-else-if="validityResult?.valid === false" color="negative" text-color="white" icon="cancel" size="sm">
                 Invalid
+              </q-chip>
+              <q-chip v-else-if="validityResult?.error" color="warning" text-color="white" icon="error_outline" size="sm">
+                Validity check unavailable
               </q-chip>
               <q-chip v-else-if="validityResult?.valid === null" color="warning" text-color="white" icon="help" size="sm">
                 possibly invalid
@@ -337,7 +340,7 @@ import { sequentToTpgInput, sequentHasQuantifiers } from 'src/components/MacLogi
 import CountermodelDisplay from 'src/components/MacLogicConstructor/dialogs/CountermodelDisplay.vue';
 import { autoProveAsync } from 'src/components/MacLogicConstructor/auto-prover-async'
 import type { SerializedProofLine } from 'src/components/MacLogicConstructor/auto-prover.worker'
-import type { ProofLine } from 'src/components/MacLogicConstructor/linear_proof2'
+import { AutoProofRequestGuard, getAutoProofDrawerBounds } from './auto-proof-lifecycle'
 
 const { tactic_to_display, ast_to_display, sequent_to_display, current_problem_to_display } = new MacLogicIIDisplay()
 // const { tactic_to_display, ast_to_display, sequent_to_display, current_problem_to_display } = new LambdaPiDisplay()
@@ -363,7 +366,7 @@ const autoProving = ref(false)
 const autoProofResult = shallowRef<SerializedProofLine[] | null>(null)
 const autoProveFailed = ref(false)
 const showAutoProofDialog = ref(false)
-let autoProveAbort: (() => void) | null = null
+const autoProofRequest = new AutoProofRequestGuard()
 
 // Auto-proof window position and drag state
 const autoProofPos = ref({ x: 100, y: 100 })
@@ -391,9 +394,7 @@ const bringAutoProofToFront = () => {
 }
 
 const getDrawerBounds = () => {
-  const left = leftDrawerOpen.value ? 300 : 0
-  const right = window.innerWidth - 300  // right drawer is always open (persistent)
-  return { left, right }
+  return getAutoProofDrawerBounds(window.innerWidth, leftDrawerOpen.value)
 }
 
 const startDragAutoProof = (e: MouseEvent) => {
@@ -434,6 +435,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keyup', keyup_event_listener)
+  autoProofRequest.cancel()
 })
 
 const selected_tactic_rule: Ref<Ast | undefined> = computed(() => sig.lookup(con(selected_tactic.value)))
@@ -493,17 +495,17 @@ const canAutoProve = computed(() =>
 
 const runAutoProve = async () => {
   if (!defined(current_problem.value)) return
+  const thisGeneration = autoProofRequest.begin()
   autoProving.value = true
   autoProofResult.value = null
   autoProveFailed.value = false
-  // Cancel any in-progress search
-  if (autoProveAbort) { autoProveAbort(); autoProveAbort = null }
   try {
     const [as, c] = current_problem_string.value.split('⊢').map((s) => s.trim())
     const { promise, abort } = autoProveAsync(as, c, autoProveTimeout.value * 1000)
-    autoProveAbort = abort
+    if (!autoProofRequest.attachAbort(thisGeneration, abort)) return
     const result = await promise
-    autoProveAbort = null
+    if (!autoProofRequest.isCurrent(thisGeneration)) return
+    autoProofRequest.finish(thisGeneration)
     autoProofResult.value = result
     if (result === null) {
       autoProveFailed.value = true
@@ -515,15 +517,16 @@ const runAutoProve = async () => {
       showAutoProofDialog.value = true
       await nextTick()
       await new Promise(resolve => requestAnimationFrame(resolve))
+      if (!autoProofRequest.isCurrent(thisGeneration)) return
       const el = autoProofWindowRef.value
       const elW = el ? el.offsetWidth : 400
       const elH = el ? el.offsetHeight : 200
       // Cap natural size to available space between drawers
       const bounds = getDrawerBounds()
-      const availW = bounds.right - bounds.left
+      const availW = Math.max(0, bounds.right - bounds.left)
       autoProofNaturalSize = {
-        w: Math.min(elW, availW),
-        h: Math.min(elH, window.innerHeight - 50)
+        w: Math.max(0, Math.min(elW, availW)),
+        h: Math.max(0, Math.min(elH, window.innerHeight - 50))
       }
       autoProofMeasuring.value = false
       // Align to right side of available area
@@ -536,15 +539,20 @@ const runAutoProve = async () => {
       }
     }
   } catch (e) {
-    console.error('Auto-prove error:', e)
-    autoProveFailed.value = true
+    if (autoProofRequest.isCurrent(thisGeneration)) {
+      console.error('Auto-prove error:', e)
+      autoProveFailed.value = true
+    }
   } finally {
-    autoProving.value = false
+    if (autoProofRequest.isCurrent(thisGeneration)) {
+      autoProofRequest.finish(thisGeneration)
+      autoProving.value = false
+    }
   }
 }
 
 const dismissAutoProof = () => {
-  if (autoProveAbort) { autoProveAbort(); autoProveAbort = null }
+  autoProofRequest.cancel()
   showAutoProofDialog.value = false
   autoProofResult.value = null
   autoProveFailed.value = false
@@ -812,6 +820,9 @@ watch(current_problem, async (newProblem) => {
   // Increment generation to invalidate any pending results
   const thisGeneration = ++validityCheckGeneration
   showInvalidDialog.value = false
+  autoProofRequest.cancel()
+  autoProving.value = false
+  showAutoProofDialog.value = false
   autoProofResult.value = null
   autoProveFailed.value = false
   if (newProblem && newProblem.sequent) {
@@ -893,7 +904,7 @@ const assert_def = <T>(t: T | undefined | null): T => {
 <style scoped>
 .auto-proof-window {
   position: fixed;
-  min-width: 400px;
+  min-width: 0;
   max-width: calc(100vw - 10px);
   max-height: calc(100vh - 60px);
   background: white;

@@ -8,7 +8,7 @@
       <q-card-section>
         <q-card>
           <q-card-section class="column">
-            <q-radio v-for="(ua_display, index) in unifyingAssumptionDisplays" @keyup.enter="selectedAssumptionOrConclusion(index)" class="row" v-model="uac_index" :label="ua_display" :val="index" :data-cy="`uacIndex${index}`"></q-radio>
+            <q-radio v-for="(ua_display, index) in unifyingAssumptionDisplays" :key="index" @keyup.enter="selectedAssumptionOrConclusion(index)" class="row" v-model="uac_index" :label="ua_display" :val="index" :data-cy="`uacIndex${index}`"></q-radio>
             <q-radio v-if="defined(unifyingConclusionDisplay)" :val="unifyingAssumptionDisplays.length" @keyup.enter="selectedAssumptionOrConclusion(unifyingAssumptionDisplays.length)" v-model="uac_index" :label="unifyingConclusionDisplay" :data-cy="`uacIndex${unifyingAssumptionDisplays.length}`"></q-radio>
           </q-card-section>
         </q-card>

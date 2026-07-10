@@ -7,7 +7,7 @@
 
 import { autoProve } from './auto_prover'
 import { MacLogicIIInputerParser } from './interfaces/maclogic_ii_input_parser'
-import { Sequent, is_sequent } from 'coastline/src/construction/sequent'
+import { is_sequent } from 'coastline/src/construction/sequent'
 import { MacLogicIIDisplay } from './interfaces/maclogic_ii_display'
 import type { ProofLine } from './linear_proof2'
 
@@ -51,7 +51,7 @@ self.onmessage = (e: MessageEvent<AutoProveRequest>) => {
             self.postMessage({ proof: null, error: 'Failed to parse sequent' } as AutoProveResponse)
             return
         }
-        const result = autoProve(parsed as Sequent, timeoutMs)
+        const result = autoProve(parsed, timeoutMs)
         const response: AutoProveResponse = {
             proof: result !== null ? result.map(serializeProofLine) : null
         }

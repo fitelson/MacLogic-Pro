@@ -1,8 +1,36 @@
-# MacLogic2 with TPG Integration
+# MacLogic Pro with TPG Integration
 
 ## Overview
 
-MacLogic2 is an educational proof assistant for learning natural deduction in propositional and first-order logic. This project integrates the Tree Proof Generator (TPG) automated tableau prover to provide automated validity checking.
+MacLogic Pro is an educational proof assistant for learning natural deduction in propositional and first-order logic. This project integrates the Tree Proof Generator (TPG) automated tableau prover to provide automated validity checking.
+
+## Repair Status (2026-07-10)
+
+The July 2026 correctness and validation-pipeline audit has been repaired:
+
+- Auto-prover requests are generation-guarded and cancelled when the current
+  problem changes, the result window is dismissed, or the layout unmounts.
+  Aborting a worker now settles its promise with an `AbortError`, so stale
+  results cannot appear on a later subproblem.
+- TPG parser/prover failures now return an unknown result rather than the false
+  logical verdict “Invalid.” Only definitive valid/invalid results are cached;
+  timeouts, unknown results, and infrastructure errors can be retried.
+- The linear-proof validator enforces dependency arities for all rules used by
+  the auto-prover, including `andi`, `noti`, `dn`, `oril`, `orir`, `ore`,
+  `dfl`, and `dfr`.
+- Auto-proof sizing is clamped for narrow viewports and uses the actual drawer
+  state.
+- Lint, TypeScript, Jest, Cypress 13, and production-build gates are
+  operational. Regression tests cover request lifecycle, TPG result/cache
+  semantics, and proof-rule dependency arities.
+- The production dependency audit is clean (`npm audit --omit=dev`: zero
+  vulnerabilities). The remaining audit notices are confined to development
+  tooling and have no non-breaking automated fix at present.
+
+Release verification completed on 2026-07-10: 19 Jest suites / 1,232 tests,
+253 generated Cypress curriculum cases, and 22 focused Cypress cases passed;
+lint, typecheck, build, and diff-integrity checks also passed. Two explicitly
+skipped Cypress tests remain (`playground` and the redo-stack dialog case).
 
 ## Purpose
 
@@ -15,7 +43,7 @@ The integration allows students to:
 ## Architecture
 
 ```
-MacLogic2-Quasar-main/
+MacLogic-Pro/
 ├── src/
 │   ├── lib/
 │   │   └── tpg/                    # TPG tableau prover (ES modules)
@@ -205,7 +233,7 @@ The no-back-edges constraints (`~Syx`, `~Szy`, etc.) make any variable collision
 ## Technical Notes
 
 - Timeout: 10 seconds default - shows "possibly invalid" if validity cannot be determined (some formulas require infinite countermodels)
-- **Session caching**: Validity results are cached per-session; if a problem timed out once, subsequent checks return immediately without re-running the proof search
+- **Session caching**: Definitive valid and invalid results are cached per session. Timeouts, unknown results, and errors are not cached, so they can be retried.
 - The prover runs asynchronously to keep the UI responsive
 - **Greek letter domain**: Countermodels display domain elements as α, β, γ, δ, ... (mapped based on which constants denote them)
 - **Standard constant interpretation**: Constants a, b, c, ... are guaranteed to denote α, β, γ, ... respectively. This is enforced by automatically adding inequality constraints (a≠b, a≠c, b≠c, etc.) as premises when checking validity.
@@ -226,13 +254,16 @@ The app is configured to deploy to `fitelson.org/ml2/`.
 
 **Build:**
 ```bash
-NODE_OPTIONS=--openssl-legacy-provider npx quasar build
+npm run build
 ```
 
-**Upload:**
-Manual upload by user (do not attempt automated rsync/scp deployment).
+On this checkout, `.git/hooks/post-commit` builds and deploys `ml2/` to
+`fitelson.org:/home/fitelson/www/www/ml2/` after every successful commit. Git
+hooks are local and unversioned, so verify that hook before relying on it in a
+different checkout.
 
-The build outputs to the `ml2/` folder (configured via `distDir` in `quasar.conf.js`).
+The build outputs to the `ml2/` folder (configured via `distDir` in
+`quasar.config.js`).
 
 ## Dependencies
 

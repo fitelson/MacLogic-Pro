@@ -33,7 +33,7 @@ export default configure(function (ctx) {
 
     devServer: {
       port: 8080,
-      open: true,
+      open: process.env.E2E_TEST !== 'true',
       hot: true
     },
 

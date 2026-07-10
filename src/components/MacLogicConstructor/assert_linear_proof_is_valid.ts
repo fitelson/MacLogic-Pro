@@ -37,13 +37,21 @@ export const assert_linear_proof_is_valid = (p: ProofLine[], for_sequent: Sequen
             'Assumption': 0,
             'andel': 1,
             'ander': 1,
+            'andi': 2,
             'impe': 2,
             'impi': 2,
             'foralle': 1,
             'foralli': 1,
             'existsi': 1,
             'existse': 3,
-            'note': 2
+            'note': 2,
+            'noti': 2,
+            'dn': 1,
+            'oril': 1,
+            'orir': 1,
+            'ore': 5,
+            'dfl': 1,
+            'dfr': 1
         }
         const assumption_lines_avoid_variable = (line_map: LineMap, assumptions: number[], variable: Variable): void => {
             for (const as of assumptions) {

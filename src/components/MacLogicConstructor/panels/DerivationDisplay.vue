@@ -1,21 +1,18 @@
 <template>
   <div class="text-h5">Derivation</div>
-  <q-tree dense v-model:expanded="problemIds" :nodes="derivationTree" ref="derivation_tree" node-key="id" />
+  <q-tree dense v-model:expanded="expandedProblemIds" :nodes="derivationTree" ref="derivation_tree" node-key="id" />
 </template>
 
-<script lang="ts">
-import { defineComponent } from 'vue'
+<script setup lang="ts">
+import { ref, watch } from 'vue'
 
-export default defineComponent({
-  props: {
-    derivationTree: {
-      type: Array,
-      required: true
-    },
-    problemIds: {
-      type: Array,
-      required: true
-    }
-  }
+const props = defineProps<{
+  derivationTree: unknown[]
+  problemIds: number[]
+}>()
+
+const expandedProblemIds = ref([...props.problemIds])
+watch(() => props.problemIds, (problemIds) => {
+  expandedProblemIds.value = [...problemIds]
 })
 </script>

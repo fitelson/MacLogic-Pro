@@ -62,7 +62,7 @@ const copy_proof_to_clipboard = (pd: ProofLineDisplay[]) => {
     clearTimeout(copied_message_timer)
   copied_message_timer = setTimeout(() => { disable_copy.value = false }, 3000)
   disable_copy.value = true
-  copyToClipboard(proof_display_to_string(pd))
+  void copyToClipboard(proof_display_to_string(pd))
 }
 </script>
 

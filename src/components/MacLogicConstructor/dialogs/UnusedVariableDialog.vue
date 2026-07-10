@@ -8,7 +8,7 @@
       <q-card-section>
         <q-card>
           <q-card-section>
-            <q-radio v-for="(name, index) in possibleNames" class="row" v-model="unused_name_index" :label="name" :val="index" :data-cy="`nameIndex${index}`"></q-radio>
+            <q-radio v-for="(name, index) in possibleNames" :key="name" class="row" v-model="unused_name_index" :label="name" :val="index" :data-cy="`nameIndex${index}`"></q-radio>
           </q-card-section>
         </q-card>
       </q-card-section>

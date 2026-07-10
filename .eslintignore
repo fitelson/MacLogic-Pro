@@ -1,11 +1,17 @@
-/dist
-/src-bex/www
-/src-capacitor
-/src-cordova
-/.quasar
-/node_modules
+dist/
+ml2/
+graphify-out/
+src-bex/www/
+src-capacitor/
+src-cordova/
+.quasar/
+node_modules/
+src/lib/tpg/
+# Unrouted experimental UI retained from the Coastline prototype.
+src/components/ExecutionTree/
+src/layouts/ExecutionTree.vue
 .eslintrc.js
 babel.config.js
-/src-ssr
-*.vue
-../
+src-ssr/
+test/cypress/videos/
+test/cypress/screenshots/

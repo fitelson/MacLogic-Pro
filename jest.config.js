@@ -10,7 +10,11 @@ module.exports = {
   ],
   transform: {
     '^.+\\.tsx?$': ['ts-jest', {
-      diagnostics: false
+      // Full semantic checking is the separate `npm run typecheck` gate.
+      // Isolated compilation keeps Jest diagnostics active without importing
+      // Coastline's TypeScript-4.4-only semantic errors into every test.
+      tsconfig: { isolatedModules: true },
+      diagnostics: true
     }]
   }
 };

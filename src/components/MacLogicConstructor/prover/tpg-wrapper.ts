@@ -24,6 +24,11 @@ export function clearValidityCache(): void {
   validityCache.clear();
 }
 
+/** @internal Exposed so regression tests can verify transient results are not cached. */
+export function validityCacheSize(): number {
+  return validityCache.size;
+}
+
 /**
  * Check if a sequent (in TPG input format) is valid.
  *
@@ -53,13 +58,18 @@ export function checkValidity(
   }
 
   return new Promise((resolve) => {
-    // Helper to cache result before resolving
-    const resolveWithCache = (result: ValidityResult) => {
+    let settled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+    const finish = (result: ValidityResult, cache: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
       // If the cache has grown too large, clear it to prevent unbounded memory use
-      if (validityCache.size >= CACHE_MAX_SIZE) {
+      if (cache && validityCache.size >= CACHE_MAX_SIZE) {
         validityCache.clear();
       }
-      validityCache.set(inputString, result);
+      if (cache) validityCache.set(inputString, result);
       resolve(result);
     };
 
@@ -72,10 +82,10 @@ export function checkValidity(
       try {
         [premises, conclusion] = parser.parseInput(inputString);
       } catch (parseError) {
-        resolveWithCache({
-          valid: false,
+        finish({
+          valid: null,
           error: `Parse error: ${String(parseError)}`
-        });
+        }, false);
         return;
       }
 
@@ -88,44 +98,42 @@ export function checkValidity(
       const prover = new Prover(initFormulas, parser, []);
 
       // Set up timeout - return unknown (null) status instead of false
-      const timeoutId = setTimeout(() => {
+      timeoutId = setTimeout(() => {
         prover.stop();
-        resolveWithCache({
+        finish({
           valid: null,  // null means unknown
           timeout: true
-        });
+        }, false);
       }, timeout);
 
       // Set up completion callback
       prover.onfinished = (treeClosed: number) => {
-        clearTimeout(timeoutId);
-
         if (treeClosed === 1) {
           // Tree closed = proof found = sequent is valid
           const proofGuide = extractProofGuide(prover);
-          resolveWithCache({ valid: true, proofGuide });
+          finish({ valid: true, proofGuide }, true);
         } else {
           // Tree open = need to check if DPLL found a valid countermodel
           if (prover.counterModel && prover.counterModel.domain && prover.counterModel.domain.length > 0) {
             // DPLL found a valid finite countermodel
             const counterModel = extractCountermodelData(prover.counterModel, parser);
-            resolveWithCache({
+            finish({
               valid: false,
               counterModel
-            });
+            }, true);
           } else {
             // No valid countermodel found - DPLL couldn't find finite model
             // This typically means the formula requires an infinite countermodel
-            resolveWithCache({
+            finish({
               valid: null,
               timeout: true  // Reusing timeout flag to indicate "unknown"
-            });
+            }, false);
           }
         }
       };
 
       // Optional: status updates (could be used for progress reporting)
-      prover.status = (_statusStr: string) => {
+      prover.status = () => {
         // Could emit status events here
       };
 
@@ -133,10 +141,10 @@ export function checkValidity(
       prover.start();
 
     } catch (error) {
-      resolveWithCache({
-        valid: false,
+      finish({
+        valid: null,
         error: `Prover error: ${String(error)}`
-      });
+      }, false);
     }
   });
 }
