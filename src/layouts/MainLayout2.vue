@@ -30,7 +30,9 @@
     <!-- Auto-generated proof window -->
     <div v-if="showAutoProofDialog" ref="autoProofWindowRef" class="auto-proof-window" :class="{ 'auto-proof-measuring': autoProofMeasuring }" :style="autoProofWindowStyle"
          @mousedown="bringAutoProofToFront">
-      <div class="auto-proof-titlebar" @mousedown.prevent="startDragAutoProof">
+      <div class="auto-proof-titlebar" tabindex="0" role="toolbar"
+           aria-label="Automatically generated proof window. Use arrow keys to move it."
+           @mousedown.prevent="startDragAutoProof" @keydown="moveAutoProofWithKeyboard">
         <span class="auto-proof-title">Automatically Generated Proof of Current Problem</span>
         <q-btn flat dense round icon="close" size="sm" color="white" @click="dismissAutoProof()" />
       </div>
@@ -38,7 +40,6 @@
         <proof
           v-if="autoProofResult"
           :proof="autoProofResult"
-          :statement_to_string="(s) => s"
           :reason_map="constant_name_ml_reason"
         />
       </div>
@@ -249,6 +250,11 @@
                 Could not find a proof automatically
               </q-chip>
             </div>
+            <div v-if="autoProveError && state.mode === 'EnterTactic'" class="q-mt-sm">
+              <q-chip color="negative" text-color="white" icon="error_outline" size="sm" removable @remove="autoProveError = null">
+                Auto-prover unavailable: {{ autoProveError }}
+              </q-chip>
+            </div>
             <div class="text-h5" v-else-if="state.mode === 'EnterProblem'">
               Select a Problem using the Menu on the Left
             </div>
@@ -288,8 +294,8 @@
         </q-toolbar-title>
         <q-btn :disable="state.mode === 'EnterProblem' || !state.can_undo" @click="restart_problem()" class="q-mr-md" label="Restart" aria-label="Restart proof" data-cy="restart" />
         <!-- If a control in the footer or main view is focused, enter should still run tactics, even though this looks weird visually. -->
-        <q-btn :disable="!can_undo" @mousedown.prevent="ic.undo()" type="button" class="q-mr-md" label="Undo" aria-label="Undo last step" data-cy="undo" />
-        <q-btn :disable="!can_redo" @mousedown.prevent="ic.redo()" type="button" class="q-mr-md" label="Redo" aria-label="Redo last step" data-cy="redo" />
+        <q-btn :disable="!can_undo" @mousedown.prevent @click="ic.undo()" type="button" class="q-mr-md" label="Undo" aria-label="Undo last step" data-cy="undo" />
+        <q-btn :disable="!can_redo" @mousedown.prevent @click="ic.redo()" type="button" class="q-mr-md" label="Redo" aria-label="Redo last step" data-cy="redo" />
         <q-btn ref="runTacticButton" :disable="!can_run_tactic" @click="run_tactic(selected_tactic)" class="q-mr-md" color="primary" label="Apply Rule" aria-label="Apply selected rule" data-cy="runTactic" />
         <q-btn :disable="!canAutoProve" :loading="autoProving" @click="runAutoProve()" class="q-mr-md" color="accent" label="Auto Prove" data-cy="autoProve" />
         <q-select v-model="autoProveTimeout" :options="timeoutOptions" dense options-dense borderless emit-value map-options style="width: 70px; min-width: 70px;" class="q-mr-md" />
@@ -301,7 +307,7 @@
 </template>
 
 <script setup lang="ts">
-import { Ref, ref, shallowRef, computed, watchEffect, watch, nextTick, onMounted, onUnmounted, onErrorCaptured } from 'vue'
+import { Ref, ref, shallowRef, computed, watch, nextTick, onMounted, onUnmounted, onErrorCaptured } from 'vue'
 
 import CurrentProblemDisplay from 'src/components/MacLogicConstructor/panels/CurrentProblemDisplay.vue'
 import DerivationDisplay from 'src/components/MacLogicConstructor/panels/DerivationDisplay.vue'
@@ -340,7 +346,7 @@ import { sequentToTpgInput, sequentHasQuantifiers } from 'src/components/MacLogi
 import CountermodelDisplay from 'src/components/MacLogicConstructor/dialogs/CountermodelDisplay.vue';
 import { autoProveAsync } from 'src/components/MacLogicConstructor/auto-prover-async'
 import type { SerializedProofLine } from 'src/components/MacLogicConstructor/auto-prover.worker'
-import { AutoProofRequestGuard, getAutoProofDrawerBounds } from './auto-proof-lifecycle'
+import { AutoProofRequestGuard, getAutoProofDrawerBounds, moveAutoProofPosition } from './auto-proof-lifecycle'
 
 const { tactic_to_display, ast_to_display, sequent_to_display, current_problem_to_display } = new MacLogicIIDisplay()
 // const { tactic_to_display, ast_to_display, sequent_to_display, current_problem_to_display } = new LambdaPiDisplay()
@@ -360,11 +366,13 @@ const validityChecking = ref(false)
 const validityResult = ref<ValidityResult | null>(null)
 const showInvalidDialog = ref(false)
 let validityCheckGeneration = 0  // Counter to ignore stale results
+let validityAbortController: AbortController | null = null
 
 // Auto-prover state
 const autoProving = ref(false)
 const autoProofResult = shallowRef<SerializedProofLine[] | null>(null)
 const autoProveFailed = ref(false)
+const autoProveError = ref<string | null>(null)
 const showAutoProofDialog = ref(false)
 const autoProofRequest = new AutoProofRequestGuard()
 
@@ -390,7 +398,7 @@ const autoProofWindowStyle = computed(() => {
 })
 
 const bringAutoProofToFront = () => {
-  autoProofZIndex.value = 1000
+  autoProofZIndex.value += 1
 }
 
 const getDrawerBounds = () => {
@@ -415,6 +423,28 @@ const startDragAutoProof = (e: MouseEvent) => {
   document.addEventListener('mousemove', onMouseMove)
   document.addEventListener('mouseup', onMouseUp)
 }
+
+const moveAutoProofWithKeyboard = (event: KeyboardEvent) => {
+  if (event.target !== event.currentTarget) return
+  const distance = event.shiftKey ? 50 : 10
+  const directions: Record<string, [number, number]> = {
+    ArrowLeft: [-distance, 0],
+    ArrowRight: [distance, 0],
+    ArrowUp: [0, -distance],
+    ArrowDown: [0, distance],
+  }
+  const direction = directions[event.key]
+  if (!direction) return
+  event.preventDefault()
+  const bounds = getDrawerBounds()
+  autoProofPos.value = moveAutoProofPosition(
+    autoProofPos.value,
+    { x: direction[0], y: direction[1] },
+    bounds,
+    autoProofNaturalSize,
+    window.innerHeight
+  )
+}
 const autoProveTimeout = ref(10)
 const timeoutOptions = [
   { label: '5s', value: 5 },
@@ -436,6 +466,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keyup', keyup_event_listener)
   autoProofRequest.cancel()
+  validityAbortController?.abort()
 })
 
 const selected_tactic_rule: Ref<Ast | undefined> = computed(() => sig.lookup(con(selected_tactic.value)))
@@ -482,7 +513,6 @@ const can_redo = computed(() => state.value.can_redo)
 const can_run_tactic = computed(() =>
   selected_tactic.value !== '' &&
   state.value.mode === 'EnterTactic' &&
-  !validityChecking.value &&  // Disable while checking
   validityResult.value?.valid !== false  // Disable if definitely invalid
 )
 
@@ -499,6 +529,7 @@ const runAutoProve = async () => {
   autoProving.value = true
   autoProofResult.value = null
   autoProveFailed.value = false
+  autoProveError.value = null
   try {
     const [as, c] = current_problem_string.value.split('⊢').map((s) => s.trim())
     const { promise, abort } = autoProveAsync(as, c, autoProveTimeout.value * 1000)
@@ -541,7 +572,9 @@ const runAutoProve = async () => {
   } catch (e) {
     if (autoProofRequest.isCurrent(thisGeneration)) {
       console.error('Auto-prove error:', e)
-      autoProveFailed.value = true
+      if (!(e instanceof Error && e.name === 'AbortError')) {
+        autoProveError.value = e instanceof Error ? e.message : String(e)
+      }
     }
   } finally {
     if (autoProofRequest.isCurrent(thisGeneration)) {
@@ -556,6 +589,7 @@ const dismissAutoProof = () => {
   showAutoProofDialog.value = false
   autoProofResult.value = null
   autoProveFailed.value = false
+  autoProveError.value = null
   autoProving.value = false
 }
 
@@ -819,12 +853,15 @@ watch(validityResult, (newResult) => {
 watch(current_problem, async (newProblem) => {
   // Increment generation to invalidate any pending results
   const thisGeneration = ++validityCheckGeneration
+  validityAbortController?.abort()
+  validityAbortController = null
   showInvalidDialog.value = false
   autoProofRequest.cancel()
   autoProving.value = false
   showAutoProofDialog.value = false
   autoProofResult.value = null
   autoProveFailed.value = false
+  autoProveError.value = null
   if (newProblem && newProblem.sequent) {
     // Update visible tactics based on whether problem has quantifiers
     const hasQuants = sequentHasQuantifiers(newProblem.sequent)
@@ -832,9 +869,11 @@ watch(current_problem, async (newProblem) => {
 
     validityChecking.value = true
     validityResult.value = null
+    const abortController = new AbortController()
+    validityAbortController = abortController
     try {
       const tpgInput = sequentToTpgInput(newProblem.sequent)
-      const result = await checkValidity(tpgInput)
+      const result = await checkValidity(tpgInput, 10000, abortController.signal)
       // Only apply result if this is still the current generation
       if (thisGeneration === validityCheckGeneration) {
         validityResult.value = result
@@ -846,10 +885,11 @@ watch(current_problem, async (newProblem) => {
     } catch (error) {
       console.error('Error checking validity:', error)
       if (thisGeneration === validityCheckGeneration) {
-        validityResult.value = null
+        validityResult.value = { valid: null, error: error instanceof Error ? error.message : String(error) }
       }
     } finally {
       if (thisGeneration === validityCheckGeneration) {
+        if (validityAbortController === abortController) validityAbortController = null
         validityChecking.value = false
       }
     }
@@ -858,12 +898,13 @@ watch(current_problem, async (newProblem) => {
   }
 }, { immediate: true })
 
-let expanded_derivation_ids: Ref<number[]> = ref([])
+const problem_tree_ids = (tree: ProblemTree | undefined): number[] => {
+  if (!defined(tree)) return []
+  if (is_split_problem(tree)) return [tree.id, ...tree.children.flatMap(problem_tree_ids)]
+  return [tree.id]
+}
 
-watchEffect(() => {
-  const newIds = state.value.problem_stack.map((problem) => problem.meta_variable.get_index())
-  expanded_derivation_ids.value = [...expanded_derivation_ids.value, ...newIds]
-})
+const expanded_derivation_ids = computed(() => problem_tree_ids(state.value.problem_tree))
 
 const derivation_tree = computed(() => {
   return derivation_tree_from_problem_tree(state.value.problem_tree)

@@ -309,7 +309,7 @@ Parser.prototype.parseFormula = function(str) {
         return new ModalFormula(op, sub);
     }
 
-    reTest = /^(∀|∃)([^\d\(\),%]\d*)/.exec(str);
+    reTest = /^(∀|∃)([^\d\(\),%](?:'+|\d*))/.exec(str);
     if (reTest && reTest.index == 0) {
         log("   string is quantified (quantifier = '"+reTest[1]+"'); ");
         var quantifier = reTest[1];
@@ -334,7 +334,7 @@ Parser.prototype.parseFormula = function(str) {
     var ostr = str;
     str = str.replace(/^(.+)=(.+)$/, '=$1$2');
 
-    var predicateRE = this.readNumeralsAsSubscripts(str) ? /^=|^[\w$]\d*/ : /^[\w$=]/;
+    var predicateRE = this.readNumeralsAsSubscripts(str) ? /^=|^[\w$](?:'+|\d*)/ : /^[\w$=]'*/;
     reTest = predicateRE.exec(str);
     if (reTest && reTest.index == 0) {
         log("   string is atomic (predicate = '"+reTest[0]+"'); ");
@@ -394,8 +394,8 @@ Parser.prototype.tidyFormula = function(str) {
     str = str.replace(/\s/g, '');
     str = str.replace('[', '(').replace(']', ')');
     this.checkBalancedParentheses(str);
-    str = str.replace(/\(([∀∃]\w\d*)\)/g, '$1');
-    var m = str.match(/[^\w\d\(\)∀∃□◇♢∧↔∨¬→,=+\-*ξω$]/);
+    str = str.replace(/\(([∀∃]\w(?:'+|\d*))\)/g, '$1');
+    var m = str.match(/[^\w\d'\(\)∀∃□◇♢∧↔∨¬→,=+\-*ξω$]/);
     if (m) throw("I don't understand the symbol '"+m[0]+"'.");
     log(str);
     return str;
@@ -440,7 +440,7 @@ Parser.prototype.parseTerms = function(str, boundVars) {
     var result = [];
     str = str.replace(/^\((.+)\)$/, "$1");
     do {
-        var termRE = this.readNumeralsAsSubscripts(str) ? /^[\wξω+*-]\d*/ : /^[\wξω+*-]/;
+        var termRE = this.readNumeralsAsSubscripts(str) ? /^[\wξω+*-](?:'+|\d*)/ : /^[\wξω+*-]'*/;
         var reTest = termRE.exec(str);
         if (!reTest || reTest.index != 0) {
             throw "I expected a (sequence of) term(s) instead of '" + str + "'.";

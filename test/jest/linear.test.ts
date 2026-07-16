@@ -6,7 +6,6 @@ import { S } from '../../src/components/MacLogicConstructor/s'
 import { try_parse_then_elaborate_sequent, unelaborate_then_unparse } from '../../src/components/MacLogicConstructor/parse_then_elaborate'
 import { ast_to_proof, display_proof } from '../../src/components/MacLogicConstructor/linear_proof2'
 import { assert_linear_proof_is_valid } from '../../src/components/MacLogicConstructor/assert_linear_proof_is_valid'
-import { make_qs_phi } from '../../src/components/MacLogicConstructor/construction_interaction'
 
 const [A, B, C, R, S, T, Fv, Gv, x, y, a, b] = ovlist('A', 'B', 'C', 'R', 'S', 'T', 'F', 'G', 'x', 'y', 'a', 'b')
 const [u1, u2, u3, u4, u5] = iovlist(1, 2, 3, 4, 5)
@@ -804,7 +803,7 @@ describe('linearize_ast', () => {
     ))
 
     const w = ov('w')
-    const bad_qs3 = la(ov('G'), pred(1), la(ov('F'), pred(1), la(a, i, la(iv(0), ml(exists(w, not(and(F(w), G(a))))), flapp(con('qs3'), make_qs_phi(w, la(x, i, and(F(x), G(a)))), iv(0))))))
+    const bad_qs3 = la(ov('G'), pred(1), la(ov('F'), pred(1), la(a, i, la(iv(0), ml(exists(w, not(and(F(w), G(a))))), flapp(con('qs3'), la(x, i, and(F(x), G(a))), iv(0))))))
     test('bad_qs3', () => expect(
         linearize(bad_qs3, '\\Ew-(Fw & Ga)', '-\\Aw(Fw & Ga)')
     ).toEqual([

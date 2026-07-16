@@ -32,6 +32,26 @@ Release verification completed on 2026-07-10: 19 Jest suites / 1,232 tests,
 lint, typecheck, build, and diff-integrity checks also passed. Two explicitly
 skipped Cypress tests remain (`playground` and the redo-stack dialog case).
 
+### Independent review follow-up (2026-07-16)
+
+All findings from the independent Claude review of commit `39887f8` were
+addressed. The linear validator now enforces the complete ∀I eigenvariable
+condition and handles vacuous binders correctly; QS constants are typed directly
+over predicates, eliminating transformer-ignoring LF instances; TPG accepts
+primed symbols and skips predicate-type context declarations; obsolete
+validity searches are aborted without blocking continued proof construction;
+worker replies carry request IDs; and auto-prover infrastructure errors are
+shown separately from honest search failure. Undo/Redo and the floating proof
+window are keyboard-operable, derivation expansion state is bounded to the
+current tree, proof-display types cover serialized worker output, and the
+versioned deployment script runs lint, typecheck, Jest, and build gates before
+uploading.
+
+Final verification passed: 22 Jest suites / 1,245 tests; the exhaustive
+278-case Cypress run (276 passed, two intentionally skipped); lint; typecheck;
+production build; `git diff --check`; and `npm audit --omit=dev` with zero
+vulnerabilities. The code graph was refreshed after the repairs.
+
 ## Purpose
 
 The integration allows students to:
@@ -134,7 +154,7 @@ const result2 = await checkValidity('P |= Q');
 - Warning icon and message explaining the sequent is not valid
 - CountermodelDisplay showing why the argument fails
 - Dismiss button to continue working
-- **Run button is disabled while checking** (grey "Checking...") - prevents premature tactic execution
+- **Run button remains enabled while checking** - changing the subproblem aborts the obsolete search, so proof construction is not blocked by TPG
 - **Run button is disabled when definitely invalid** (red) - forces user to backtrack
 - **Run button remains enabled for unknown status** (yellow "possibly invalid") - user may proceed with caution
 
@@ -257,10 +277,11 @@ The app is configured to deploy to `fitelson.org/ml2/`.
 npm run build
 ```
 
-On this checkout, `.git/hooks/post-commit` builds and deploys `ml2/` to
-`fitelson.org:/home/fitelson/www/www/ml2/` after every successful commit. Git
-hooks are local and unversioned, so verify that hook before relying on it in a
-different checkout.
+On this checkout, `.git/hooks/post-commit` invokes the versioned
+`scripts/release-and-deploy.sh`. It runs lint, typecheck, Jest, and the
+production build before deploying `ml2/` to
+`fitelson.org:/home/fitelson/www/www/ml2/`. Git hooks are local and unversioned,
+so verify or install that hook before relying on it in another checkout.
 
 The build outputs to the `ml2/` folder (configured via `distDir` in
 `quasar.config.js`).

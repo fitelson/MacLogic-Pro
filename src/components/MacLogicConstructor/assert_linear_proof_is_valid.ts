@@ -63,9 +63,13 @@ export const assert_linear_proof_is_valid = (p: ProofLine[], for_sequent: Sequen
                     throw new Error(`Assumption reference ${as}, which looks like ${ast_to_string(statement)}, does not avoid the variable ${variable.id}`)
             }
         }
-        const assert_ast_is_instance_of_lambda = (intended_instance: Ast, original_lambda: Lambda, reason: string): Variable  => {
-            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-            const var_position = first_position_at_ast(original_lambda.scope, original_lambda.bound)!
+        const assert_ast_is_instance_of_lambda = (intended_instance: Ast, original_lambda: Lambda, reason: string): Variable | undefined => {
+            const var_position = first_position_at_ast(original_lambda.scope, original_lambda.bound)
+            if (!defined(var_position)) {
+                if (!beta_eta_equality(original_lambda.scope, intended_instance))
+                    throw new Error(`${reason}: ${ast_to_string(intended_instance)} is not an instance of vacuous quantified formula ${ast_to_string(original_lambda)}`)
+                return undefined
+            }
             const actual_var = get_ast_at(intended_instance, var_position)
             if (!defined(actual_var) || !is_variable(actual_var) || !beta_eta_equality(possibly_beta_reduce(original_lambda, actual_var), intended_instance))
                 throw new Error(`${reason}: ${ast_to_string(intended_instance)} is not an instance of ${ast_to_string(original_lambda)}`)
@@ -114,14 +118,18 @@ export const assert_linear_proof_is_valid = (p: ProofLine[], for_sequent: Sequen
                 throw new Error(`foralli statement should be a universal quantifier but instead looks like ${ast_to_string(statement)}`)
             const dep1 = unwrap_ml(line_map[line.dependencies[0]].statement)
             const new_var = assert_ast_is_instance_of_lambda(dep1, s_u['X'], 'foralli')
-            assumption_lines_avoid_variable(line_map, line.assumption_lines, new_var)
+            if (defined(new_var)) {
+                assumption_lines_avoid_variable(line_map, line.assumption_lines, new_var)
+                if (contains(statement, new_var))
+                    throw new Error(`foralli: eigenvariable ${new_var.id} occurs in the generalized conclusion ${ast_to_string(statement)}`)
+            }
             expected_assumptions = line_map[line.dependencies[0]].assumption_lines
         } else if (line.reason === 'existsi') {
             const s_u = match(app(con('exists'), X), statement)
             if (is_match_error(s_u) || !is_lambda(s_u['X']))
                 throw new Error(`existsi statement should be an existential quantifier but instead looks like ${ast_to_string(statement)}`)
             const dep1 = unwrap_ml(line_map[line.dependencies[0]].statement)
-            assert_ast_is_instance_of_lambda(dep1, s_u['X'], 'foralli')
+            assert_ast_is_instance_of_lambda(dep1, s_u['X'], 'existsi')
             expected_assumptions = line_map[line.dependencies[0]].assumption_lines
         } else if (line.reason === 'existse') {
             const existential_dep = unwrap_ml(line_map[line.dependencies[0]].statement)
@@ -136,7 +144,8 @@ export const assert_linear_proof_is_valid = (p: ProofLine[], for_sequent: Sequen
             if (!beta_eta_equality(conclusion_dep, statement))
                 throw new Error(`third existse dependency ${ast_to_string(conclusion_dep)} should be equal to the current line's statement ${ast_to_string(statement)}`)
             const new_var = assert_ast_is_instance_of_lambda(assumption_dep, d_u['X'], 'existse')
-            assumption_lines_avoid_variable(line_map, [line_map[line.dependencies[0]].line_number, line_map[line.dependencies[2]].line_number, ...line.assumption_lines], new_var)
+            if (defined(new_var))
+                assumption_lines_avoid_variable(line_map, [line_map[line.dependencies[0]].line_number, line_map[line.dependencies[2]].line_number, ...line.assumption_lines], new_var)
             expected_assumptions = union(
                 line_map[line.dependencies[0]].assumption_lines,
                 without_line(line_map[line.dependencies[2]].assumption_lines, line.dependencies[1])

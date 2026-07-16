@@ -4,12 +4,14 @@
  */
 
 import type { AutoProveRequest, AutoProveResponse, SerializedProofLine } from './auto-prover.worker'
+import { createAutoProverWorker } from './auto-prover-worker-factory'
 
 let worker: Worker | null = null
+let nextRequestId = 0
 
 function getWorker(): Worker {
     if (worker === null) {
-        worker = new Worker(new URL('./auto-prover.worker.ts', import.meta.url))
+        worker = createAutoProverWorker()
     }
     return worker
 }
@@ -25,6 +27,7 @@ export function autoProveAsync(
     timeoutMs: number
 ): { promise: Promise<SerializedProofLine[] | null>; abort: () => void } {
     const w = getWorker()
+    const requestId = ++nextRequestId
     let aborted = false
     let completed = false
     let rejectPromise: ((reason: Error) => void) | null = null
@@ -33,6 +36,7 @@ export function autoProveAsync(
     const promise = new Promise<SerializedProofLine[] | null>((resolve, reject) => {
         rejectPromise = reject
         const onMessage = (e: MessageEvent<AutoProveResponse>) => {
+            if (e.data.requestId !== requestId) return
             cleanup?.()
             if (aborted) return
             completed = true
@@ -60,7 +64,7 @@ export function autoProveAsync(
             w.removeEventListener('error', onError)
         }
 
-        const request: AutoProveRequest = { assumptions, conclusion, timeoutMs }
+        const request: AutoProveRequest = { requestId, assumptions, conclusion, timeoutMs }
         w.postMessage(request)
     })
 

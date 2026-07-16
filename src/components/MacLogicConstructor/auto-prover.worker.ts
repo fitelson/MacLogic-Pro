@@ -20,12 +20,14 @@ export interface SerializedProofLine {
 }
 
 export interface AutoProveRequest {
+    requestId: number
     assumptions: string
     conclusion: string
     timeoutMs: number
 }
 
 export interface AutoProveResponse {
+    requestId: number
     proof: SerializedProofLine[] | null
     error?: string
 }
@@ -44,20 +46,22 @@ function serializeProofLine(line: ProofLine): SerializedProofLine {
 }
 
 self.onmessage = (e: MessageEvent<AutoProveRequest>) => {
-    const { assumptions, conclusion, timeoutMs } = e.data
+    const { requestId, assumptions, conclusion, timeoutMs } = e.data
     try {
         const parsed = ip.parse_and_elaborate_sequent(assumptions, conclusion)
         if (!is_sequent(parsed)) {
-            self.postMessage({ proof: null, error: 'Failed to parse sequent' } as AutoProveResponse)
+            self.postMessage({ requestId, proof: null, error: 'Failed to parse sequent' } as AutoProveResponse)
             return
         }
         const result = autoProve(parsed, timeoutMs)
         const response: AutoProveResponse = {
+            requestId,
             proof: result !== null ? result.map(serializeProofLine) : null
         }
         self.postMessage(response)
     } catch (err) {
         self.postMessage({
+            requestId,
             proof: null,
             error: err instanceof Error ? err.message : String(err)
         } as AutoProveResponse)

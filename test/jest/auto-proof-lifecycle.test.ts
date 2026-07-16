@@ -1,4 +1,4 @@
-import { AutoProofRequestGuard, getAutoProofDrawerBounds } from '../../src/layouts/auto-proof-lifecycle'
+import { AutoProofRequestGuard, getAutoProofDrawerBounds, moveAutoProofPosition } from '../../src/layouts/auto-proof-lifecycle'
 
 describe('AutoProofRequestGuard', () => {
   test('invalidates and aborts an old search before a new search begins', () => {
@@ -33,5 +33,19 @@ describe('getAutoProofDrawerBounds', () => {
   test('reserves visible desktop drawers without producing inverted bounds', () => {
     expect(getAutoProofDrawerBounds(1200, true)).toEqual({ left: 300, right: 900 })
     expect(getAutoProofDrawerBounds(700, true)).toEqual({ left: 300, right: 400 })
+  })
+})
+
+describe('moveAutoProofPosition', () => {
+  test('moves by keyboard deltas and clamps the window to the visible area', () => {
+    const bounds = { left: 300, right: 900 }
+    const size = { w: 400, h: 200 }
+
+    expect(moveAutoProofPosition({ x: 400, y: 100 }, { x: 10, y: 10 }, bounds, size, 800))
+      .toEqual({ x: 410, y: 110 })
+    expect(moveAutoProofPosition({ x: 300, y: 50 }, { x: -50, y: -50 }, bounds, size, 800))
+      .toEqual({ x: 300, y: 50 })
+    expect(moveAutoProofPosition({ x: 500, y: 600 }, { x: 50, y: 50 }, bounds, size, 800))
+      .toEqual({ x: 500, y: 600 })
   })
 })

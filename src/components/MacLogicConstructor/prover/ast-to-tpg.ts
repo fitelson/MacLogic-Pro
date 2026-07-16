@@ -17,6 +17,7 @@ import {
 import { Sequent } from 'coastline/src/construction/sequent';
 import { ml_wrapped } from '../ml_wrapped';
 import { unwrap_ml } from '../unwrap_ml';
+import { is_pi } from 'coastline/src/lambda_pi/utilities';
 
 /**
  * Convert a MacLogic AST formula to TPG input string format.
@@ -243,6 +244,7 @@ function generateInequalityConstraints(constants: Set<string>): string[] {
  * Internal types like 'i' (individual type) and 'o' (proposition type) should be skipped.
  */
 function isInternalType(ast: Ast): boolean {
+  if (is_pi(ast)) return true;
   if (ast instanceof Constant) {
     // 'i' is the individual type, 'o' is the proposition type
     return ast.id === 'i' || ast.id === 'o';

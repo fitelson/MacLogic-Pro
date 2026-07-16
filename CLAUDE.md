@@ -128,11 +128,15 @@ Renders countermodels in textbook style:
 
 - **Validity timeout**: 10 seconds; shows "possibly invalid" (yellow) on timeout
 - **Validity caching**: Only definitive valid/invalid results are cached; timeouts, unknown results, and errors are retried
+- **Validity cancellation**: Problem changes abort the prior TPG prover; rule application remains available while a check is pending
 - **TPG errors**: Parser/prover failures are unknown (`valid: null`), never logical invalidity
+- **Primed symbols**: The bundled TPG parser accepts MacLogic names such as `a'` and `P''`
 - **Standard interpretation**: Constants always denote distinct objects; automatically enforced via inequality constraints
 - **Absurd handling**: ⋏ converts to `(Zfalsum ∧ ¬Zfalsum)` for TPG compatibility
 - **DPLL-only models**: Only DPLL-produced countermodels are trusted; branch-based extraction is fallback only
 - **Auto-prover lifecycle**: Every request is generation-guarded and cancelled on problem changes, dismissal, and unmount; aborts reject with `AbortError`
+- **Worker correlation**: Auto-prover requests and responses carry request IDs, so overlapping callers cannot consume each other's results
+- **QS soundness**: `qs1`–`qs4` quantify directly over predicates; alphabetic variance alone uses the higher-order transformer representation
 
 ## Testing
 
@@ -145,10 +149,10 @@ The Cypress curriculum suite deliberately carries one application session
 across generated cases, so `testIsolation: false` in `cypress.config.ts` is a
 required test invariant.
 
-### Verified Baseline (2026-07-10)
+### Verified Baseline (2026-07-16)
 
-- Jest: 19 suites, 1,232 tests passed
-- Cypress: 253 generated curriculum cases plus 22 focused cases passed
+- Jest: 22 suites, 1,245 tests passed
+- Cypress: 276 tests passed in the exhaustive 278-case run
 - Lint, typecheck, production build, and `git diff --check` passed
 - `npm audit --omit=dev`: zero production vulnerabilities
 - Two Cypress tests remain explicitly skipped: `playground` and the redo-stack
@@ -156,10 +160,12 @@ required test invariant.
 
 ## Deployment
 
-Build outputs to `ml2/` folder. A **git post-commit hook** (`.git/hooks/post-commit`) automatically builds and deploys on every commit:
+Build outputs to `ml2/` folder. A **git post-commit hook**
+(`.git/hooks/post-commit`) invokes `scripts/release-and-deploy.sh` on every
+commit:
 
-1. Runs `quasar build` (outputs to `ml2/`)
-2. Rsyncs `ml2/` to `fitelson.org:/home/fitelson/www/www/ml2/`
+1. Runs lint, typecheck, the full Jest suite, and `quasar build`
+2. Only after every gate passes, rsyncs `ml2/` to `fitelson.org:/home/fitelson/www/www/ml2/`
 
 Live site: https://fitelson.org/ml2/
 

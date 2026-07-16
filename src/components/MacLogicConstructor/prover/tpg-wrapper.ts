@@ -49,7 +49,8 @@ export function validityCacheSize(): number {
  */
 export function checkValidity(
   inputString: string,
-  timeout = 10000  // 10 second default timeout
+  timeout = 10000,  // 10 second default timeout
+  signal?: AbortSignal
 ): Promise<ValidityResult> {
   // Check cache first - avoid re-running expensive proof searches
   const cached = validityCache.get(inputString);
@@ -60,11 +61,14 @@ export function checkValidity(
   return new Promise((resolve) => {
     let settled = false;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let prover: Prover | null = null;
+    let removeAbortListener: () => void = () => undefined;
 
     const finish = (result: ValidityResult, cache: boolean) => {
       if (settled) return;
       settled = true;
       if (timeoutId !== undefined) clearTimeout(timeoutId);
+      removeAbortListener();
       // If the cache has grown too large, clear it to prevent unbounded memory use
       if (cache && validityCache.size >= CACHE_MAX_SIZE) {
         validityCache.clear();
@@ -72,6 +76,20 @@ export function checkValidity(
       if (cache) validityCache.set(inputString, result);
       resolve(result);
     };
+
+    const abort = () => {
+      prover?.stop();
+      finish({ valid: null, aborted: true }, false);
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        abort();
+        return;
+      }
+      signal.addEventListener('abort', abort, { once: true });
+      removeAbortListener = () => signal.removeEventListener('abort', abort);
+    }
 
     try {
       // Parse the input
@@ -95,11 +113,11 @@ export function checkValidity(
       const initFormulas = premises.concat([(conclusion as { negate: () => Formula }).negate()]) as Formula[];
 
       // Create and configure the prover
-      const prover = new Prover(initFormulas, parser, []);
+      prover = new Prover(initFormulas, parser, []);
 
       // Set up timeout - return unknown (null) status instead of false
       timeoutId = setTimeout(() => {
-        prover.stop();
+        prover?.stop();
         finish({
           valid: null,  // null means unknown
           timeout: true
@@ -110,11 +128,11 @@ export function checkValidity(
       prover.onfinished = (treeClosed: number) => {
         if (treeClosed === 1) {
           // Tree closed = proof found = sequent is valid
-          const proofGuide = extractProofGuide(prover);
+          const proofGuide = extractProofGuide(prover as Prover);
           finish({ valid: true, proofGuide }, true);
         } else {
           // Tree open = need to check if DPLL found a valid countermodel
-          if (prover.counterModel && prover.counterModel.domain && prover.counterModel.domain.length > 0) {
+          if (prover?.counterModel && prover.counterModel.domain && prover.counterModel.domain.length > 0) {
             // DPLL found a valid finite countermodel
             const counterModel = extractCountermodelData(prover.counterModel, parser);
             finish({

@@ -18,10 +18,12 @@ import { syntactic_equality } from 'coastline/src/lambda_pi/syntactic_equality'
 import { substitute } from 'coastline/src/lambda_pi/substitute'
 import { ov } from 'coastline/src/lambda_pi/shorthands'
 import { separate_normalized_application } from 'coastline/src/lambda_pi/separate_normalized_constant_application'
+import { beta_eta_equality } from 'coastline/src/lambda_pi/beta_eta_equality'
 
 type ProofInfo = { reason: string, child_sequents: Sequent[] }
 type Investigation2 = { sequents: Sequent[], map: SequentMap<ProofInfo>, canon_as_map: SequentMap<string>, as_map: { [id: string]: string }}
 export type ProofLine = { assumption_lines: number[], line_number: number, reason: string, dependencies: number[], statement: Ast }
+export type ProofLineWithStatement<T> = Omit<ProofLine, 'statement'> & { statement: T }
 
 /* parameter */ const is_relevant_type = (type: Sort): boolean => !is_kind_sort(type) && ml_wrapped(type) 
 const compute_relevant_ctx = (ctx: Ctx): Ctx => mk_map(...ctx.entries().filter(([,type]) => is_relevant_type(type)))
@@ -107,7 +109,11 @@ export const ast_to_proof = (ast: Ast, target_sequent: Sequent): ProofLine[] => 
     }
     const minimal_sequent = sequent(compute_relevant_ctx(target_sequent.assumptions), target_sequent.conclusion)
     const initial_investigation = investigate_premises(mk_map(), mr)
-    return system_proof_from_proof_info_map(initial_investigation, minimal_sequent)
+    const proof = system_proof_from_proof_info_map(initial_investigation, minimal_sequent)
+    if (proof.length > 0 && beta_eta_equality(last(proof).statement, target_sequent.conclusion)) {
+        proof[proof.length - 1] = { ...last(proof), statement: target_sequent.conclusion }
+    }
+    return proof
 }
 
 type ProofMap = { [line_number: number]: ProofLine }
@@ -185,12 +191,16 @@ const system_proof_from_proof_info_map = (i2: SequentMap<ProofInfo>, target_sequ
 }
 
 export type ProofLineDisplay = { as: string, ln: number, statement: string, reason: string }
-const display_proof_line = (line: ProofLine, statement_to_string?: (s: Ast) => string, reason_map?: (reason: string) => string): ProofLineDisplay => ({
+const display_proof_line = <T>(line: ProofLineWithStatement<T>, statement_to_string: (s: T) => string, reason_map?: (reason: string) => string): ProofLineDisplay => ({
     as: line.assumption_lines.map((a) => a === undefined ? 'undefined' : a).join(','),
     ln: line.line_number,
-    statement: (defined(statement_to_string) ? statement_to_string : ast_to_string)(line.statement),
+    statement: statement_to_string(line.statement),
     reason: `${line.dependencies.join(',')}${line.dependencies.length === 0 ? '' : ' '}${defined(reason_map) ? reason_map(line.reason) : line.reason}`
 })
 
-export const display_proof = (proof: ProofLine[], statement_to_string?: (s: Ast) => string, reason_map?: (reason: string) => string): ProofLineDisplay[] =>
-    proof.map((line) => display_proof_line(line, statement_to_string, reason_map))
+export function display_proof(proof: ProofLine[], statement_to_string?: (s: Ast) => string, reason_map?: (reason: string) => string): ProofLineDisplay[]
+export function display_proof<T>(proof: ProofLineWithStatement<T>[], statement_to_string: (s: T) => string, reason_map?: (reason: string) => string): ProofLineDisplay[]
+export function display_proof<T>(proof: ProofLineWithStatement<T>[], statement_to_string?: (s: T) => string, reason_map?: (reason: string) => string): ProofLineDisplay[] {
+    const renderStatement = statement_to_string ?? ((statement: T) => ast_to_string(statement as Ast))
+    return proof.map((line) => display_proof_line(line, renderStatement, reason_map))
+}

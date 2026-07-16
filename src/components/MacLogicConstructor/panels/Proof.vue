@@ -28,18 +28,27 @@
 
 <script setup lang="ts">
 import { Ast } from 'coastline/src/lambda_pi/ast';
-import { display_proof, ProofLine, ProofLineDisplay } from '../linear_proof2';
+import { display_proof, ProofLine, ProofLineDisplay, ProofLineWithStatement } from '../linear_proof2';
+import type { SerializedProofLine } from '../auto-prover.worker';
+import { ast_to_string } from 'coastline/src/lambda_pi/utilities';
 import { copyToClipboard } from 'quasar';
 import { computed, onUnmounted, ref } from 'vue';
 import { defined } from 'coastline/src/utilities';
 
 const props = defineProps<{
-  proof: ProofLine[]
+  proof: Array<ProofLine | SerializedProofLine>
   statement_to_string?: (statement: Ast) => string
   reason_map?: (reason: string) => string
 }>()
 
-const proof_display = computed(() => display_proof(props.proof, props.statement_to_string, props.reason_map))
+const statementToString = (statement: Ast | string): string =>
+  typeof statement === 'string' ? statement : (props.statement_to_string ?? ast_to_string)(statement)
+
+const proof_display = computed(() => display_proof(
+  props.proof as ProofLineWithStatement<Ast | string>[],
+  statementToString,
+  props.reason_map
+))
 
 const proof_display_to_string = (pd: ProofLineDisplay[]): string => {
   const right_padding = 4

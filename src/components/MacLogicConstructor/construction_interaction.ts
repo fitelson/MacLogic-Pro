@@ -43,12 +43,13 @@ import { Sig } from 'coastline/src/logical_framework/sig'
 import { new_variable } from 'coastline/src/lambda_pi/new_variable'
 
 const [f, p, x, phi] = [gv('f', 1), gv('p', 1), gv('x', 1), gv('phi', 1)]
-const qs_phi_type = pi(f, pi(p, pi(x, i, o), pi(x, i, o)), pi(x, i, o))
+const predicate_type = pi(x, i, o)
+const av_phi_type = pi(f, pi(p, predicate_type, predicate_type), predicate_type)
 const f_id = la(p, pi(x, i, o), p)
-const f_inner_not = la(p, pi(x, i, o), la(x, i, not(app(p, x))))
 const forall_phi = (phi: Ast) => app(con('forall'), phi)
 const exists_phi = (phi: Ast) => app(con('exists'), phi)
-export const make_qs_phi = (v: Variable, pred: Lambda): Lambda => {
+const negated_phi = (phi: Ast) => la(x, i, not(app(phi, x)))
+export const make_av_phi = (v: Variable, pred: Lambda): Lambda => {
     const new_v = new_variable([v, x, ...vs_in(pred)], v)
     const new_pred = la(new_v, pred.type, substitute(pred.bound, new_v, pred.scope))
     return la(f, pi(p, pi(x, i, o), pi(x, i, o)), la(v, i, flapp(f, new_pred, v)))
@@ -127,16 +128,16 @@ export const sig = mk_sig(
 
     // (forall (L(x: i).not (phi x)))
     // (not (exists (L(x: i).phi x)))
-    [con('qs1'), pi(phi, qs_phi_type, pi(p, ml(forall_phi(app(phi, f_inner_not))), ml(not(exists_phi(app(phi, f_id))))))],
-    [con('qs2'), pi(phi, qs_phi_type, pi(p, ml(not(exists_phi(app(phi, f_id)))), ml(forall_phi(app(phi, f_inner_not)))))],
+    [con('qs1'), pi(phi, predicate_type, pi(p, ml(forall_phi(negated_phi(phi))), ml(not(exists_phi(phi)))))],
+    [con('qs2'), pi(phi, predicate_type, pi(p, ml(not(exists_phi(phi))), ml(forall_phi(negated_phi(phi)))))],
     // (exists (L(x: i).not (phi x)))
     // (not (forall (L(x: i).phi x)))
-    [con('qs3'), pi(phi, qs_phi_type, pi(p, ml(exists_phi(app(phi, f_inner_not))), ml(not(forall_phi(app(phi, f_id))))))],
-    [con('qs4'), pi(phi, qs_phi_type, pi(p, ml(not(forall_phi(app(phi, f_id)))), ml(exists_phi(app(phi, f_inner_not)))))],
+    [con('qs3'), pi(phi, predicate_type, pi(p, ml(exists_phi(negated_phi(phi))), ml(not(forall_phi(phi)))))],
+    [con('qs4'), pi(phi, predicate_type, pi(p, ml(not(forall_phi(phi))), ml(exists_phi(negated_phi(phi)))))],
 
     // P(phi: P(f: P(p: P(x: i).o).P(x: i).o).P(x: i).o).P(_0: ml (exists (phi f_id))).ml exists (phi f_id)
-    [con('avu'), pi(phi, qs_phi_type, pi(iv(0), ml(forall_phi(app(phi, f_id))), ml(forall_phi(app(phi, f_id)))))],
-    [con('ave'), pi(phi, qs_phi_type, pi(iv(0), ml(exists_phi(app(phi, f_id))), ml(exists_phi(app(phi, f_id)))))],
+    [con('avu'), pi(phi, av_phi_type, pi(iv(0), ml(forall_phi(app(phi, f_id))), ml(forall_phi(app(phi, f_id)))))],
+    [con('ave'), pi(phi, av_phi_type, pi(iv(0), ml(exists_phi(app(phi, f_id))), ml(exists_phi(app(phi, f_id)))))],
 
     [con('sdn_and1'), try_parse('P(A: o).P(B: o).P(p: ml (and (not (not A)) B)).ml (and A B)')],
     [con('sdn_and2'), try_parse('P(A: o).P(B: o).P(p: ml (and A B)).ml (and (not (not A)) B)')],
@@ -748,7 +749,7 @@ export const run_tactic = (state: MacLogicState, tactic: TacticId, assumptions: 
                 [ml(required(phi)), conclusion],
                 (m, v) => flapp(
                     la(v(0), ml(given(phi)), m(1)),
-                    flapp(roi, make_qs_phi(phi.bound, phi), m(0))
+                    flapp(roi, phi, m(0))
                 )
             )
         )(state)
@@ -770,7 +771,7 @@ export const run_tactic = (state: MacLogicState, tactic: TacticId, assumptions: 
                 [ml(q(la(old_v, i, possibly_beta_reduce(phi, old_v)))), conclusion],
                 (m, v) => flapp(
                     la(v(0), ml(q(phi)), m(1)),
-                    flapp(roi, make_qs_phi(phi.bound, phi), m(0))
+                    flapp(roi, make_av_phi(phi.bound, phi), m(0))
                 )
             )
         )(state)

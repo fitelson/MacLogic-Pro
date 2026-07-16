@@ -96,4 +96,24 @@ describe('TPG validity result semantics', () => {
     expect(proverInstances).toHaveLength(1)
     expect(validityCacheSize()).toBe(1)
   })
+
+  test('stops and settles an aborted search without caching it', async () => {
+    const controller = new AbortController()
+    const result = checkValidity('|= P', 5000, controller.signal)
+
+    controller.abort()
+
+    await expect(result).resolves.toMatchObject({ valid: null, aborted: true })
+    expect(proverInstances[0].stop).toHaveBeenCalledTimes(1)
+    expect(validityCacheSize()).toBe(0)
+  })
+
+  test('does not start a prover for an already-aborted signal', async () => {
+    const controller = new AbortController()
+    controller.abort()
+
+    await expect(checkValidity('|= P', 5000, controller.signal))
+      .resolves.toMatchObject({ valid: null, aborted: true })
+    expect(proverInstances).toHaveLength(0)
+  })
 })

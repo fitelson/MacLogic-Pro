@@ -9,6 +9,9 @@ module.exports = {
     'node_modules/(?!coastline)'
   ],
   transform: {
+    '^.+\\.js$': ['babel-jest', {
+      presets: [['@babel/preset-env', { targets: { node: 'current' }, modules: 'commonjs' }]]
+    }],
     '^.+\\.tsx?$': ['ts-jest', {
       // Full semantic checking is the separate `npm run typecheck` gate.
       // Isolated compilation keeps Jest diagnostics active without importing

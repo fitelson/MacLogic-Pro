@@ -240,6 +240,15 @@ describe('special cases', () => {
         run_tactic('ore')
         undo()
     })
+    it('supports keyboard activation of Undo and Redo', () => {
+        start_problem('A', 'A & A')
+        run_tactic('andi')
+        cy.get('[data-cy=undo]').focus()
+        cy.get('[data-cy=undo]').type('{enter}')
+        cy.get('[data-cy=redo]').should('be.enabled').focus()
+        cy.get('[data-cy=redo]').type(' ')
+        cy.get('[data-cy=redo]').should('be.disabled')
+    })
     it('does not show a prompt when undo is pressed', () => {
         start_problem('A & B, C & D', 'A & D')
         run_tactic('ande')

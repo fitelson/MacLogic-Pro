@@ -10,6 +10,7 @@ export interface ValidityResult {
   proofGuide?: ProofGuide;  // Guide for auto-prover when valid
   error?: string;
   timeout?: boolean;
+  aborted?: boolean;
 }
 
 export interface CountermodelData {

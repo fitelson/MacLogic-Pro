@@ -39,6 +39,8 @@ export class AutoProofRequestGuard {
 }
 
 export type HorizontalBounds = { left: number; right: number }
+export type Point = { x: number; y: number }
+export type Size = { w: number; h: number }
 
 export function getAutoProofDrawerBounds(
   viewportWidth: number,
@@ -52,4 +54,18 @@ export function getAutoProofDrawerBounds(
   const left = leftDrawerOpen ? Math.min(drawerWidth, width) : 0
   const right = Math.max(left, width - drawerWidth)
   return { left, right }
+}
+
+export function moveAutoProofPosition(
+  position: Point,
+  delta: Point,
+  bounds: HorizontalBounds,
+  size: Size,
+  viewportHeight: number,
+  minimumY = 50
+): Point {
+  return {
+    x: Math.max(bounds.left, Math.min(position.x + delta.x, bounds.right - size.w)),
+    y: Math.max(minimumY, Math.min(position.y + delta.y, viewportHeight - size.h)),
+  }
 }
