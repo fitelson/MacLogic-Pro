@@ -1,11 +1,38 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-this-alias, @typescript-eslint/no-unused-vars, @typescript-eslint/restrict-plus-operands, quotes, @typescript-eslint/no-empty-function */
-// TPG Prover Bundle - Combined prover and modelfinder as ES module
+// TPG Prover - tableau prover as ES module
 // Original: https://www.umsu.de/trees by Wolfgang Schwarz
-// This file bundles the prover and modelfinder into a single ES module
+// The tableau prover is MacLogic's long-standing adaptation of TPG and its
+// proof search is unchanged; only the modelfinder (./modelfinder.js) tracks
+// upstream TPG. Prover.nextStep budgets the modelfinder's CPU share
+// (modelfinderShare) and yields via yieldToEventLoop.
 
 import './array.js';
 import { log } from './utils.js';
 import { AtomicFormula, BinaryFormula, NegatedFormula, QuantifiedFormula, Formula } from './formula.js';
+import { ModelFinder } from './modelfinder.js';
+
+// Yield to the event loop and continue with <callback> as soon as possible.
+// Nested setTimeout calls are clamped to >= 4ms by browsers (and to >= 1s in
+// background tabs), which wasted a large share of the search time; a
+// MessageChannel task is not clamped. setImmediate is used under Node (tests).
+var yieldToEventLoop = (function() {
+    if (typeof setImmediate === 'function') {
+        return function(callback) { setImmediate(callback); };
+    }
+    if (typeof MessageChannel === 'function') {
+        var channel = new MessageChannel();
+        var queue = [];
+        channel.port1.onmessage = function() {
+            var callback = queue.shift();
+            if (callback) callback();
+        };
+        return function(callback) {
+            queue.push(callback);
+            channel.port2.postMessage(null);
+        };
+    }
+    return function(callback) { setTimeout(callback, 0); };
+})();
 
 // Helper function to format arrays with brackets consistently
 // This ensures "[0,1]" format even if Array.prototype.toString override doesn't take effect
@@ -518,885 +545,6 @@ Tree.prototype.toString = function() {
 }
 
 // ============================================================================
-// MODELFINDER CLASS (Simplified)
-// ============================================================================
-
-function ModelFinder(initFormulas, parser, accessibilityConstraints, s5) {
-    log("*** creating ModelFinder");
-    this.parser = parser;
-    this.s5 = s5;
-
-    if (s5) {
-        accessibilityConstraints = [];
-        initFormulas = initFormulas.map(function(f) {
-            return parser.stripAccessibilityClauses(f);
-        });
-    }
-
-    this.predicates = parser.getSymbols('predicate');
-    if (s5) this.predicates.remove(parser.R);
-    this.constants = parser.getSymbols('individual constant');
-    this.funcSymbols = parser.getSymbols('function symbol');
-    if (parser.isModal) {
-        this.constants.unshift(parser.w);
-    }
-
-    initFormulas = initFormulas.concat(accessibilityConstraints || []);
-    this.clauses = this.getClauses(initFormulas);
-
-    var numIndividuals = 1;
-    var numWorlds = this.parser.isModal ? 1 : 0;
-    this.model = new Model(this, numIndividuals, numWorlds);
-    this.alternativeModels = [];
-    this.domainLimitReached = false;
-}
-
-ModelFinder.prototype.getClauses = function(formulas) {
-    var res = [];
-    for (var i=0; i<formulas.length; i++) {
-        var formula = formulas[i];
-        log('getting clauses from '+formula);
-        var distinctVars = this.makeVariablesDistinct(formula);
-        var skolemized = this.skolemize(distinctVars);
-        var quantifiersRemoved = skolemized.removeQuantifiers();
-        var clauses = this.cnf(quantifiersRemoved);
-        res.extendNoDuplicates(clauses);
-    }
-    res.sort(function(a,b){ return a.length - b.length; });
-    res = this.simplifyClauses(res);
-    return res;
-}
-
-ModelFinder.prototype.makeVariablesDistinct = function(formula) {
-    var usedVariables = arguments[1] || [];
-    var parser = this.parser;
-    if (formula.matrix) {
-        var nmatrix = formula.matrix;
-        var nvar = formula.variable;
-        if (usedVariables.includes(formula.variable)) {
-            nvar = parser.expressionType[nvar] == 'world variable' ?
-                parser.getNewWorldVariable() : parser.getNewVariable();
-            nmatrix = nmatrix.substitute(formula.variable, nvar);
-        }
-        usedVariables.push(nvar);
-        nmatrix = this.makeVariablesDistinct(nmatrix, usedVariables);
-        if (nmatrix == formula.matrix) return formula;
-        return new QuantifiedFormula(formula.quantifier, nvar, nmatrix, formula.overWorlds);
-    }
-    if (formula.sub1) {
-        var nsub1 = this.makeVariablesDistinct(formula.sub1, usedVariables);
-        var nsub2 = this.makeVariablesDistinct(formula.sub2, usedVariables);
-        if (formula.sub1 == nsub1 && formula.sub2 == nsub2) return formula;
-        return new BinaryFormula(formula.operator, nsub1, nsub2);
-    }
-    return formula;
-}
-
-ModelFinder.prototype.skolemize = function(formula) {
-    log('skolemizing '+formula);
-    var boundVars = arguments[1] ? arguments[1].copy() : [];
-    var parser = this.parser;
-    if (formula.quantifier == '∃') {
-        var skolemVars = [];
-        boundVars.forEach(function(v) {
-            if (formula.matrix.string.indexOf(v) > -1) skolemVars.push(v);
-        });
-        var isWorldType = parser.expressionType[formula.variable] == 'world variable';
-        var skolemTerm;
-        if (skolemVars.length > 0) {
-            var funcSymbol = parser.getNewFunctionSymbol(skolemVars.length, isWorldType);
-            skolemTerm = skolemVars;
-            skolemTerm.unshift(funcSymbol);
-        }
-        else skolemTerm = isWorldType ? parser.getNewWorldName() : parser.getNewConstant();
-        var nmatrix = formula.matrix.substitute(formula.variable, skolemTerm);
-        nmatrix = this.skolemize(nmatrix, boundVars);
-        return nmatrix;
-    }
-    if (formula.quantifier) {
-        boundVars.push(formula.variable);
-        var nmatrix = this.skolemize(formula.matrix, boundVars);
-        if (nmatrix == formula.matrix) return formula;
-        return new QuantifiedFormula(formula.quantifier, formula.variable, nmatrix,
-                                     formula.overWorlds);
-    }
-    if (formula.sub1) {
-        var nsub1 = this.skolemize(formula.sub1, boundVars);
-        var nsub2 = this.skolemize(formula.sub2, boundVars);
-        if (formula.sub1 == nsub1 && formula.sub2 == nsub2) return formula;
-        return new BinaryFormula(formula.operator, nsub1, nsub2);
-    }
-    return formula;
-}
-
-ModelFinder.prototype.cnf = function(formula) {
-    if (formula.type == 'literal') {
-        return [[formula]];
-    }
-    var con, dis;
-    switch (formula.operator) {
-    case '∧': {
-        con = [this.cnf(formula.sub1), this.cnf(formula.sub2)];
-        break;
-    }
-    case '∨': {
-        dis = [this.cnf(formula.sub1), this.cnf(formula.sub2)];
-        break;
-    }
-    case '→': {
-        dis = [this.cnf(formula.sub1.negate()), this.cnf(formula.sub2)];
-        break;
-    }
-    case '↔' : {
-        var con1 = this.cnf(new BinaryFormula('→', formula.sub1, formula.sub2));
-        var con2 = this.cnf(new BinaryFormula('→', formula.sub2, formula.sub1));
-        con = [con1, con2];
-        break;
-    }
-    case '¬' : {
-        var sub = formula.sub;
-        switch (sub.operator) {
-        case '∧': {
-            dis = [this.cnf(sub.sub1.negate()), this.cnf(sub.sub2.negate())];
-            break;
-        }
-        case '∨': {
-            con = [this.cnf(sub.sub1.negate()), this.cnf(sub.sub2.negate())];
-            break;
-        }
-        case '→': {
-            con = [this.cnf(sub.sub1), this.cnf(sub.sub2.negate())];
-            break;
-        }
-        case '↔' : {
-            var con1 = this.cnf(new BinaryFormula('∨', sub.sub1, sub.sub2));
-            var con2 = this.cnf(new BinaryFormula('∨', sub.sub1.negate(), sub.sub2.negate()));
-            con = [con1, con2];
-            break;
-        }
-        case '¬' : {
-            return this.cnf(sub.sub);
-        }
-        }
-    }
-    }
-    var res = [];
-    if (con) {
-        res = con[0].concatNoDuplicates(con[1]);
-    }
-    else if (dis) {
-        for (var i=0; i<dis[0].length; i++) {
-            for (var j=0; j<dis[1].length; j++) {
-                res.push(dis[0][i].concatNoDuplicates(dis[1][j]).sort());
-            }
-        }
-    }
-    res.sort(function(a,b){ return a.length - b.length });
-    return res;
-}
-
-ModelFinder.prototype.simplifyClauses = function(clauseList) {
-    var nl = clauseList.filter(function(clause) {
-        for (var i=0; i<clause.length; i++) {
-            for (var j=i+1; j<clause.length; j++) {
-                if (clause[i].sub && clause[i].sub.string == clause[j].string ||
-                    clause[j].sub && clause[j].sub.string == clause[i].string) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    });
-    return nl;
-}
-
-ModelFinder.prototype.nextStep = function() {
-    /**
-     * DPLL-based model finding. Each call tries to extend the interpretation
-     * function of this.model so that it satisfies the first literal in the
-     * first clause from this.model.clauses.
-     */
-    log("** modelfinder: "+this.model.clauses);
-    log("D: "+this.model.domain+"/"+this.model.worlds);
-    if (this.model.clauses.length == 0) {
-        log('modelfinder done - found model');
-        return true;
-    }
-    var literal = this.model.clauses[0][0];
-    if (!literal) {
-        // First clause contains no more literals - can't be satisfied; backtrack
-        this.backtrack();
-        return false;
-    }
-    while (this.model.clauses[0].length == 1 && literal.string && literal.string.indexOf('$') > -1) {
-        log('applying unit resolution to '+literal);
-        this.model.unitResolve(literal);
-        if (this.model.clauses.length == 0) return true;
-        literal = this.model.clauses[0][0];
-        if (!literal) {
-            this.backtrack();
-            return false;
-        }
-    }
-
-    log("trying to satisfy "+literal);
-
-    if (!this.model.termValues) {
-        this.model.initTermValues(literal);
-    }
-    else {
-        if (!this.model.iterateTermValues()) {
-            log("no more term interpretations to try: giving up");
-            this.model.clauses[0].shift();
-            this.model.termValues = null;
-            return false;
-        }
-    }
-
-    while (true) {
-        var atom = literal.sub || literal;
-        var nterms = this.model.reduceTerms(atom.terms);
-        var redAtom = atom.predicate+arrayToString(nterms);
-        if (this.model.getCurInt(redAtom) === (atom != literal)) {
-            log("literal is false on present term interpretation");
-            if (!this.model.iterateTermValues()) {
-                log("no more term interpretations to try: giving up");
-                this.model.clauses[0].shift();
-                this.model.termValues = null;
-                return false;
-            }
-        }
-        else {
-            this.alternativeModels.push(this.model.copy());
-            if (this.model.getCurInt(redAtom) === undefined) {
-                log('setting value for '+redAtom+' to '+(atom==literal));
-                this.model.curInt[redAtom] = (atom==literal);
-            }
-            log("literal is satisfied: "+redAtom+" -> "+this.model.getCurInt(redAtom));
-            this.model.interpretation = this.model.curInt;
-            this.model.termValues = null;
-            this.model.clauses.shift();
-            this.model.simplifyRemainingClauses();
-            return false;
-        }
-    }
-}
-
-ModelFinder.prototype.backtrack = function() {
-    log("backtracking");
-    if (this.alternativeModels.length == 0) {
-        log("no more models to backtrack; initializing larger model");
-        var numWorlds = this.model.worlds.length;
-        var numIndividuals = this.model.domain.length;
-        if (numWorlds) {
-            if (this.parser.isPropositional) {
-                numWorlds++;
-            }
-            else {
-                if (numIndividuals > 1) {
-                    numIndividuals -= 1;
-                    numWorlds += 1;
-                }
-                else {
-                    var total = numWorlds + numIndividuals + 1;
-                    numWorlds = 1;
-                    numIndividuals = total - 1;
-                }
-            }
-        }
-        else {
-            numIndividuals++;
-        }
-        if (numIndividuals > 10) {
-            log("domain limit reached");
-            this.domainLimitReached = true;
-            return;
-        }
-        this.model = new Model(this, numIndividuals, numWorlds);
-    }
-    else {
-        this.model = this.alternativeModels.pop();
-        this.model.curInt = {};
-        for (var p in this.model.interpretation) {
-            this.model.curInt[p] = this.model.interpretation[p];
-        }
-        var tvs = this.model.termValues;
-        if (tvs) {
-            for (var i=0; i<tvs.length; i++) {
-                var redTerm = arrayToString(this.model.reduceArguments(tvs[i][0]));
-                if (tvs[i][2] !== null) {
-                    this.model.curInt[redTerm] = tvs[i][2];
-                }
-            }
-        }
-    }
-}
-
-// ============================================================================
-// MODEL CLASS (Full DPLL Implementation)
-// ============================================================================
-
-function Model(modelfinder, numIndividuals, numWorlds) {
-    if (!modelfinder) return;
-
-    this.modelfinder = modelfinder;
-    this.parser = modelfinder.parser;
-
-    this.domain = Array.getArrayOfNumbers(numIndividuals);
-    this.worlds = Array.getArrayOfNumbers(numWorlds);
-    this.isModal = numWorlds > 0;
-    log('model domain '+this.domain+', worlds '+this.worlds);
-
-    this.interpretation = {};
-    this.clauses = this.getDomainClauses();
-    log(this.clauses.length+" clauses");
-
-    var terms = this.getTerms();
-    this.indivTerms = terms[0];
-    this.worldTerms = terms[1];
-
-    this.termValues = null;
-    this.curInt = {};
-}
-
-Model.prototype.getTerms = function() {
-    var indivTerms = [];
-    var worldTerms = this.parser.isModal ? [this.parser.w] : [];
-    for (var i=0; i<this.parser.symbols.length; i++) {
-        var s = this.parser.symbols[i];
-        var stype = this.parser.expressionType[s];
-        if (stype == 'individual constant') {
-            indivTerms.push(s);
-        }
-        else if (stype && stype.indexOf('function symbol for world') > -1) {
-            var arity = this.parser.arities[s];
-            Model.getNTuples(arity, this.worlds.length-1).forEach(function(li) {
-                li.unshift(s);
-                worldTerms.push(arrayToString(li));
-            });
-        }
-        else if (stype && stype.indexOf('function symbol') > -1) {
-            var arity = this.parser.arities[s];
-            Model.getNTuples(arity, this.domain.length-1).forEach(function(li) {
-                li.unshift(s);
-                indivTerms.push(arrayToString(li));
-            });
-        }
-    }
-    indivTerms.sort(function(a,b){ return a.length - b.length; });
-    worldTerms.sort(function(a,b){ return a.length - b.length; });
-    return [indivTerms, worldTerms];
-}
-
-Model.prototype.getDomainClauses = function() {
-    var res = [];
-    log('creating clauses for current domain(s)');
-    for (var c=0; c<this.modelfinder.clauses.length; c++) {
-        var clause = this.modelfinder.clauses[c];
-        var variables = [];
-        for (var i=0; i<clause.length; i++) {
-            variables.extendNoDuplicates(this.parser.getVariables(clause[i]));
-        }
-        if (variables.length == 0) {
-            res.push(clause.copy());
-            continue;
-        }
-        var interpretations = this.getVariableAssignments(variables);
-        for (var i=0; i<interpretations.length; i++) {
-            var interpretation = interpretations[i];
-            var nclause = clause.map(function(formula) {
-                var nformula = formula;
-                for (var j=0; j<variables.length; j++) {
-                    nformula = nformula.substitute(variables[j], interpretation[j]);
-                }
-                return nformula;
-            });
-            res.push(nclause);
-        }
-    }
-    res = this.modelfinder.simplifyClauses(res);
-    return res;
-}
-
-Model.prototype.getVariableAssignments = function(variables) {
-    var res = [];
-    var tuple = Array.getArrayOfZeroes(variables.length);
-    res.push(tuple.copy());
-    var maxValues = [];
-    for (var i=0; i<variables.length; i++) {
-        maxValues.push(this.parser.expressionType[variables[i]] == 'variable' ?
-                       this.domain.length-1 : this.worlds.length-1);
-    }
-    while (Model.iterateTuple(tuple, maxValues)) {
-        res.push(tuple.copy());
-    }
-    return res;
-}
-
-Model.iterateTuple = function(tuple, maxValues) {
-    for (var i=tuple.length-1; i>=0; i--) {
-        if (tuple[i] < maxValues[i]) {
-            tuple[i]++;
-            return true;
-        }
-        tuple[i] = 0;
-    }
-    return false;
-}
-
-Model.getNTuples = function(n, maxval) {
-    if (n == 0) return [[]];
-    var res = [];
-    for (var i=0; i<=maxval; i++) {
-        Model.getNTuples(n-1, maxval).forEach(function(li) {
-            li.unshift(i);
-            res.push(li);
-        });
-    }
-    return res;
-}
-
-Model.prototype.initTermValues = function(literal) {
-    log("initializing termValues in "+literal);
-    var atom = literal.sub || literal;
-    var termIsOld = {};
-    var terms = [];
-
-    for (var i=0; i<atom.terms.length; i++) {
-        if (typeof atom.terms[i] == 'number') continue;
-        var termStr = arrayToString(atom.terms[i]);
-        if (termIsOld[termStr]) continue;
-        termIsOld[termStr] = true;
-        terms.push([atom.terms[i], termStr, null]);
-    }
-
-    for (var i=0; i<terms.length; i++) {
-        if (terms[i][0].isArray) {
-            for (var j=1; j<terms[i][0].length; j++) {
-                var subTerm = terms[i][0][j];
-                if (typeof subTerm == 'number') continue;
-                var termStr = arrayToString(subTerm);
-                if (termIsOld[termStr]) continue;
-                termIsOld[termStr] = true;
-                terms.push([subTerm, termStr, null]);
-            }
-        }
-    }
-
-    terms.sort(function(a,b){ return a[1].length - b[1].length; });
-
-    this.curInt = {};
-    for (var p in this.interpretation) {
-        this.curInt[p] = this.interpretation[p];
-    }
-    for (var i=0; i<terms.length; i++) {
-        var redTerm = arrayToString(this.reduceArguments(terms[i][0]));
-        if (!(redTerm in this.curInt)) {
-            terms[i][2] = 0;
-            this.curInt[redTerm] = 0;
-        }
-    }
-
-    this.termValues = terms;
-}
-
-Model.prototype.isWorldTerm = function(term) {
-    if (!this.parser.isModal) return false;
-    if (term.isArray) return this.isWorldTerm(term[0]);
-    return (this.parser.expressionType[term] && this.parser.expressionType[term].indexOf("world") > -1);
-}
-
-Model.prototype.getMaxValue = function(term, termStr) {
-    var isWorldTerm = this.isWorldTerm(term);
-    var domain = isWorldTerm ? this.worlds : this.domain;
-    var termList = isWorldTerm ? this.worldTerms : this.indivTerms;
-    var maxValue = domain.length - 1;
-    var index = termList.indexOf(termStr);
-    if (index > -1 && index < maxValue) {
-        maxValue = index;
-        if (term.isArray) {
-            for (var i=1; i<term.length; i++) {
-                if (term[i] >= maxValue) {
-                    maxValue = term[i] + 1;
-                }
-            }
-        }
-    }
-    return maxValue;
-}
-
-Model.prototype.reduceArguments = function(term) {
-    if (term.isArray) {
-        var nterm = this.reduceTerms(term, 1);
-        nterm.unshift(term[0]);
-        return nterm;
-    }
-    return term;
-}
-
-Model.prototype.reduceTerms = function(terms, startIndex) {
-    var res = [];
-    for (var i=(startIndex || 0); i<terms.length; i++) {
-        if (typeof terms[i] == 'number') {
-            res.push(terms[i]);
-        }
-        else if (terms[i].isArray) {
-            var nterm = this.reduceTerms(terms[i], 1);
-            nterm.unshift(terms[i][0]);
-            var ntermStr = arrayToString(nterm);
-            if (ntermStr in this.curInt) {
-                res.push(this.curInt[ntermStr]);
-            }
-            else {
-                res.push(nterm);
-            }
-        }
-        else {
-            if (terms[i] in this.curInt) {
-                res.push(this.curInt[terms[i]]);
-            }
-            else {
-                res.push(terms[i]);
-            }
-        }
-    }
-    return res;
-}
-
-Model.prototype.iterateTermValues = function() {
-    log("trying to iterate termValues");
-    for (var i=this.termValues.length-1; i>=0; i--) {
-        var tv = this.termValues[i];
-        if (tv[2] === null) continue;
-        var redTerm = this.reduceArguments(tv[0]);
-        var redTermStr = arrayToString(redTerm);
-        var maxValue = this.getMaxValue(redTerm, redTermStr);
-        if (tv[2] == maxValue) {
-            tv[2] = null;
-            if (!this.interpretation[redTermStr]) {
-                delete this.curInt[redTermStr];
-            }
-            continue;
-        }
-        tv[2]++;
-        this.curInt[redTermStr] = tv[2];
-        log('setting '+tv[1]+' (= '+redTermStr+') to '+tv[2]);
-
-        for (var j=0; j<i; j++) {
-            if (this.termValues[j][2] !== null) {
-                var rt = arrayToString(this.reduceArguments(this.termValues[j][0]));
-                this.curInt[rt] = this.termValues[j][2];
-            }
-        }
-        for (var j=i+1; j<this.termValues.length; j++) {
-            var rt = arrayToString(this.reduceArguments(this.termValues[j][0]));
-            if (this.curInt[rt] === undefined) {
-                this.termValues[j][2] = 0;
-                this.curInt[rt] = 0;
-            }
-            else {
-                this.termValues[j][2] = null;
-            }
-        }
-        if (this.isRedundant()) {
-            return this.iterateTermValues();
-        }
-        return true;
-    }
-    return false;
-}
-
-Model.prototype.isRedundant = function(checkWorldTerms) {
-    var terms = arguments[0] ? this.worldTerms : this.indivTerms;
-    var domain = arguments[0] ? this.worlds : this.domain;
-    var unusedEls = domain.copy();
-
-    for (var i=0; i<terms.length; i++) {
-        var term = terms[i];
-        if (term.indexOf('[') == 0) {
-            var args = term.slice(1,-1).split(',');
-            for (var j=1; j<args.length; j++) {
-                unusedEls.remove(args[j]*1);
-            }
-            if (unusedEls.length == 0) break;
-        }
-        var val = this.curInt[term];
-        if (!val || val == unusedEls[0]) {
-            unusedEls.shift();
-            if (unusedEls.length == 0) break;
-        }
-        if (val > unusedEls[0]) {
-            log("interpretation should assign "+unusedEls[0]+" instead of "+val+" to "+term);
-            return true;
-        }
-    }
-
-    if (this.isModal && !arguments[0]) {
-        return this.isRedundant(true);
-    }
-    return false;
-}
-
-Model.prototype.simplifyRemainingClauses = function() {
-    log("simplifying remaining clauses");
-    var nclauses = [];
-    CLAUSELOOP:
-    for (var i=0; i<this.clauses.length; i++) {
-        var nclause = [];
-        for (var j=0; j<this.clauses[i].length; j++) {
-            var literal = this.clauses[i][j];
-            var atom = literal.sub || literal;
-            var nterms = this.reduceTerms(atom.terms);
-            var redAtomStr = atom.predicate+arrayToString(nterms);
-            if (redAtomStr in this.curInt) {
-                if (this.curInt[redAtomStr] == (atom==literal)) {
-                    continue CLAUSELOOP;
-                }
-                else {
-                    continue;
-                }
-            }
-            if (arrayToString(atom.terms) != arrayToString(nterms)) {
-                var redAtom = new AtomicFormula(atom.predicate, nterms);
-                var nlit = atom == literal ? redAtom : new NegatedFormula(redAtom);
-                nclause.push(nlit);
-            }
-            else nclause.push(literal);
-        }
-        nclauses.push(nclause);
-    }
-    nclauses.sort(function(a,b) {
-        if (a.length == 1 && b.length == 1) {
-            return (b[0].string ? b[0].string.indexOf('$') : -1) - (a[0].string ? a[0].string.indexOf('$') : -1);
-        }
-        return a.length - b.length;
-    });
-    this.clauses = nclauses;
-}
-
-Model.prototype.unitResolve = function(literal) {
-    var negLiteralString = (literal.sub && literal.sub.string) || '¬'+(literal.string || literal.toString());
-    var nclauses = [];
-    CLAUSELOOP:
-    for (var i=1; i<this.clauses.length; i++) {
-        var nclause = [];
-        for (var j=0; j<this.clauses[i].length; j++) {
-            var litStr = this.clauses[i][j].string || this.clauses[i][j].toString();
-            if (litStr == (literal.string || literal.toString())) {
-                continue CLAUSELOOP;
-            }
-            if (litStr != negLiteralString) {
-                nclause.push(this.clauses[i][j]);
-            }
-        }
-        nclauses.push(nclause);
-    }
-    nclauses.sort(function(a,b) {
-        if (a.length == 1 && b.length == 1) {
-            return (b[0].string ? b[0].string.indexOf('$') : -1) - (a[0].string ? a[0].string.indexOf('$') : -1);
-        }
-        return a.length - b.length;
-    });
-    this.clauses = nclauses;
-}
-
-Model.prototype.getCurInt = function(redAtom) {
-    if (redAtom[0] == '=') {
-        var terms = redAtom.slice(2,-1).split(',');
-        if (!isNaN(terms[0]) && !isNaN(terms[1])) {
-            return terms[0] == terms[1];
-        }
-    }
-    return this.curInt[redAtom];
-}
-
-Model.prototype.copy = function() {
-    var nmodel = new Model();
-    nmodel.modelfinder = this.modelfinder;
-    nmodel.parser = this.parser;
-    nmodel.domain = this.domain;
-    nmodel.worlds = this.worlds;
-    nmodel.isModal = this.isModal;
-    nmodel.interpretation = this.interpretation;
-    nmodel.termValues = this.termValues;
-    nmodel.clauses = this.clauses.copyDeep();
-    nmodel.indivTerms = this.indivTerms;
-    nmodel.worldTerms = this.worldTerms;
-    return nmodel;
-}
-
-Model.prototype.toHTML = function() {
-    var str = "<table>";
-    if (this.parser.isModal) {
-        function w(num) { return 'w<sub>'+num+'</sub>'; }
-        str += "<tr><td>Worlds:</td><td>{ "+this.worlds.map(function(n){return w(n)}).join(", ")+" }</td></tr>";
-        if (!this.parser.isPropositional) {
-            str += "<tr><td>Individuals:</td><td>{ "+this.domain.join(", ")+" }</td></tr>";
-        }
-    }
-    else if (!this.parser.isPropositional) {
-        str += "<tr><td>Domain:</td><td>{ "+this.domain.join(", ")+" }</td></tr>";
-    }
-    var extensions = this.getExtensions();
-    for (var i=0; i<this.modelfinder.constants.length; i++) {
-        var sym = this.modelfinder.constants[i];
-        var ext = extensions[sym];
-        str += "<tr><td>"+sym+":</td><td>"+ext+"</td></tr>";
-    }
-    for (var i=0; i<this.modelfinder.predicates.length; i++) {
-        var sym = this.modelfinder.predicates[i];
-        if (sym == '=') continue;
-        var ext = extensions[sym];
-        var val;
-        if (!ext || !ext.isArray) {
-            val = ext;
-        }
-        else if (ext.length > 0 && !ext[0].isArray) {
-            val = '{ '+ext.join(',')+' }';
-        }
-        else {
-            val = '{ '+ext.map(function(tuple) {
-                return '('+tuple.join(',')+')';
-            }).join(', ')+' }';
-        }
-        str += "<tr><td>"+sym+":</td><td>"+val+"</td></tr>";
-    }
-    str += "</table>";
-    return str;
-}
-
-Model.prototype.getExtensions = function() {
-    var result = {};
-    for (var i=0; i<this.modelfinder.constants.length; i++) {
-        var cons = this.modelfinder.constants[i];
-        result[cons] = this.interpretation[cons] || 0;
-    }
-    var interpretedStrings = Object.keys(this.interpretation);
-    for (var i=0; i<this.modelfinder.funcSymbols.length; i++) {
-        var f = this.modelfinder.funcSymbols[i];
-        result[f] = [];
-        for (var j=0; j<interpretedStrings.length; j++) {
-            var expr = interpretedStrings[j];
-            if (expr.indexOf('['+f+',') == 0) {
-                var args = expr.slice(1,-1).split(',');
-                args.shift();
-                var val = this.interpretation[expr];
-                result[f].push(args.concat([val]));
-            }
-        }
-        result[f] = this.makeFunctionExtensionTotal(f, result[f]);
-    }
-    for (var i=0; i<this.modelfinder.predicates.length; i++) {
-        var p = this.modelfinder.predicates[i];
-        result[p] = (this.parser.arities[p] == 0) ? false : [];
-
-        // Check if predicate was stored directly by buildFromBranch (format: "F" -> [[0], [1]])
-        if (p in this.interpretation && Array.isArray(this.interpretation[p])) {
-            var directVal = this.interpretation[p];
-            // Convert from [[0], [1,2]] format to [0] or [[0], [1,2]] format
-            for (var k = 0; k < directVal.length; k++) {
-                var tuple = directVal[k];
-                if (tuple.length == 1) {
-                    result[p].push(tuple[0]);
-                } else {
-                    result[p].push(tuple);
-                }
-            }
-            continue;
-        }
-
-        // Check DPLL format: "F[0]" -> true
-        for (var j=0; j<interpretedStrings.length; j++) {
-            var expr = interpretedStrings[j];
-            if (expr.indexOf(p+'[') == 0) {
-                var val = this.interpretation[expr];
-                var args = expr.substr(p.length).slice(1,-1).split(',');
-                if (args[0] == '') {
-                    result[p] = val;
-                }
-                else {
-                    if (!val) continue;
-                    if (args.length == 1) {
-                        result[p].push(args[0]*1);
-                    }
-                    else {
-                        result[p].push(args.map(function(a) { return a*1; }));
-                    }
-                }
-            }
-        }
-    }
-    return result;
-}
-
-Model.prototype.makeFunctionExtensionTotal = function(f, extension) {
-    var arity = this.parser.arities[f];
-    var args = Array.getArrayOfZeroes(arity);
-    var maxValue = this.domain.length - 1;
-    var maxValues = args.map(function(){ return maxValue; });
-    var res = [];
-    ARGLOOP:
-    do {
-        for (var i=0; i<extension.length; i++) {
-            if (extension[i].slice(0,-1).equals(args)) {
-                res.push(extension[i]);
-                continue ARGLOOP;
-            }
-        }
-        res.push(args.concat([0]));
-    } while (Model.iterateTuple(args, maxValues));
-    return res;
-}
-
-// Fallback for building from branch when modelfinder doesn't find a model
-Model.prototype.buildFromBranch = function(branch) {
-    if (!branch || !branch.literals) return;
-    var termToNumber = {};
-    var nextNumber = 0;
-
-    function getTermNumber(term) {
-        if (typeof term === 'number') return term;
-        var termStr = term.toString ? term.toString() : String(term);
-        if (termStr in termToNumber) return termToNumber[termStr];
-        termToNumber[termStr] = nextNumber;
-        return nextNumber++;
-    }
-
-    for (var i = 0; i < branch.literals.length; i++) {
-        var node = branch.literals[i];
-        var formula = node.formula;
-        if (!formula) continue;
-        var atomicFormula = formula.operator === '¬' ? formula.sub : formula;
-        if (atomicFormula && atomicFormula.terms) {
-            for (var j = 0; j < atomicFormula.terms.length; j++) {
-                getTermNumber(atomicFormula.terms[j]);
-            }
-        }
-    }
-
-    if (nextNumber > 0) this.domain = Array.getArrayOfNumbers(nextNumber);
-
-    for (var i = 0; i < branch.literals.length; i++) {
-        var node = branch.literals[i];
-        var formula = node.formula;
-        if (!formula) continue;
-        var isNegated = formula.operator === '¬';
-        var atomicFormula = isNegated ? formula.sub : formula;
-        if (atomicFormula && atomicFormula.predicate) {
-            var pred = atomicFormula.predicate;
-            var arity = this.parser.arities[pred] || 0;
-            if (arity === 0) {
-                this.interpretation[pred] = !isNegated;
-            } else if (atomicFormula.terms && !isNegated) {
-                if (!this.interpretation[pred]) this.interpretation[pred] = [];
-                var tuple = atomicFormula.terms.map(getTermNumber);
-                this.interpretation[pred].push(tuple);
-            }
-        }
-    }
-}
-
-// ============================================================================
 // PROVER CLASS
 // ============================================================================
 
@@ -1428,6 +576,13 @@ export function Prover(initFormulas, parser, accessibilityConstraints) {
 
     this.pauseLength = 5;
     this.computationLength = 20;
+    // Share of CPU time for the modelfinder relative to the tableau (0.25 =
+    // modelfinder gets at most 1/4 as much time as the tableau). The upstream
+    // modelfinder's steps are far more expensive than the old one's, so one
+    // modelfinder step per tableau step would starve proof search.
+    this.modelfinderShare = 0.25;
+    this.tableauTime = 0;
+    this.modelfinderTime = 0;
     this.step = 0;
     this.tree = new Tree(this);
     this.depthLimit = 2;
@@ -1498,6 +653,7 @@ Prover.prototype.nextStep = function() {
         return this.nextStep();
     }
 
+    var t0 = performance.now();
     var todo = this.tree.openBranches[0].todoList.shift();
     if (todo) {
         log(this.step+'. Expanding '+todo.args);
@@ -1508,12 +664,19 @@ Prover.prototype.nextStep = function() {
         this.discardCurrentAlternative();
     }
 
-    // Search for a countermodel (1 step per prover step, matching original TPG behavior).
-    // Running more modelfinder steps here starves the tableau prover of CPU time,
-    // which hurts valid formulas (where only the tableau can determine validity).
-    if (this.modelfinder.nextStep()) {
-        this.counterModel = this.modelfinder.model;
-        return this.onfinished(0);
+    var t1 = performance.now();
+    this.tableauTime += t1 - t0;
+
+    // Search for a countermodel, within the modelfinder's share of CPU time
+    // (or without limit once the tableau has nothing left to do).
+    var tableauDone = !todo && this.alternatives.length <= 1;
+    if (tableauDone || this.modelfinderTime <= this.modelfinderShare * this.tableauTime) {
+        var found = this.modelfinder.nextStep();
+        this.modelfinderTime += performance.now() - t1;
+        if (found) {
+            this.counterModel = this.modelfinder.model;
+            return this.onfinished(0);
+        }
     }
 
     // If tableau is complete (nothing to do, no alternatives) and modelfinder hasn't found
@@ -1540,10 +703,10 @@ Prover.prototype.nextStep = function() {
     var timeSinceBreak = performance.now() - this.lastBreakTime;
     // Always yield to event loop periodically to allow timeout to fire
     if (timeSinceBreak > this.computationLength) {
-        setTimeout(function(){
+        yieldToEventLoop(function(){
             this.lastBreakTime = performance.now();
             this.nextStep();
-        }.bind(this), 1);
+        }.bind(this));
     }
     else {
         this.nextStep();
@@ -1814,6 +977,4 @@ Prover.makeTodoItem = function(nextRule, args, priority) {
         args: args
     }
 }
-
-// Export Model and ModelFinder for access
-export { Model, ModelFinder, Tree, Branch, Node };
+export { Tree, Branch, Node };

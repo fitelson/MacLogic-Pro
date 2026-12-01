@@ -70,7 +70,8 @@ MacLogic-Pro/
 │   │       ├── index.ts            # TypeScript exports
 │   │       ├── parser.js           # Formula parser
 │   │       ├── formula.js          # Formula classes
-│   │       ├── prover-bundle.js    # Prover & model finder
+│   │       ├── prover.js           # Tableau prover
+│   │       ├── modelfinder.js      # Model finder (upstream TPG)
 │   │       ├── array.js            # Utility extensions
 │   │       └── utils.js            # Debug logging
 │   │
@@ -98,7 +99,9 @@ The Tree Proof Generator uses the **tableau method** (semantic trees) to determi
 - If no closed tableau exists, uses DPLL-based modelfinder to construct a countermodel
 - Uses **free-variable optimization** with unification for efficiency
 
-### Model Finder (`prover-bundle.js`)
+### Model Finder (`modelfinder.js`)
+
+Since 2026-12 this is upstream TPG's cell-based modelfinder (github.com/wo/tpg @ 3458a16); the tableau prover (`prover.js`) is unchanged.
 
 When a sequent is invalid, the modelfinder constructs a minimal countermodel:
 - **DPLL algorithm** with backtracking and unit propagation

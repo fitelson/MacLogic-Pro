@@ -97,9 +97,12 @@ Automatic proof generator for propositional and first-order logic using only bas
 ### TPG Integration (`src/lib/tpg/`)
 
 Integrated tableau prover (from [umsu.de/trees](https://umsu.de/trees)) for validity checking and countermodel generation:
-- `prover-bundle.js` - Tableau prover using free-variable method with unification + DPLL modelfinder (produces minimal countermodels)
-- `parser.js` - TPG formula parser
-- `formula.js` - TPG AST classes (AtomicFormula, BinaryFormula, QuantifiedFormula, ModalFormula)
+- `prover.js` - Tableau prover (free-variable method with unification). MacLogic's long-standing adaptation, kept unchanged apart from scheduling: the modelfinder gets at most `modelfinderShare` (0.25) of the tableau's CPU time, unlimited once the tableau is exhausted, and the loop yields via `setImmediate`/`MessageChannel` (not clamped `setTimeout`)
+- `modelfinder.js` - Upstream TPG cell-based modelfinder (github.com/wo/tpg @ 3458a16, 2026-09-11) as an ES module; produces minimal countermodels. Local changes are marked `MacLogic:` (numeric extensions, strict-mode fixes)
+- `parser.js` - TPG formula parser (upstream @ 3458a16 plus `MacLogic:` primed-name support)
+- `formula.js` - TPG AST classes (AtomicFormula, BinaryFormula, QuantifiedFormula, ModalFormula), upstream @ 3458a16
+- Upstream files are plain scripts; as ES modules they run in strict mode, so check ports with `eslint --no-eslintrc --no-inline-config --rule '{"no-undef":"error"}'` (the files carry `/* eslint-disable */`)
+- `test/jest/tpg-integration.test.ts` runs the real (unmocked) prover; `tpg-wrapper.test.ts` mocks it
 
 **Algorithm notes**: Uses negation normal form internally, converts back to textbook rules for display. Free-variable tableaux with run-time Skolemization for delta expansions.
 

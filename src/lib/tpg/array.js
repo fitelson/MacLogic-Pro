@@ -1,6 +1,8 @@
-/* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, quotes */
-// TPG Array utilities - adapted as ES module
-// Original: https://www.umsu.de/trees
+/* eslint-disable */
+// TPG array.js - adapted as ES module for MacLogic Pro
+// Original: https://www.umsu.de/trees by Wolfgang Schwarz (GPL v3)
+// Upstream: https://github.com/wo/tpg at commit 3458a16 (2026-09-11)
+// Local modifications are marked "MacLogic:".
 
 Array.prototype.isArray = true;
 
@@ -9,15 +11,18 @@ Array.prototype.toString = function() {
 }
 
 Array.prototype.extend = function(otherArray) {
+    // extend this array by the elements of <otherArray>:
     this.push.apply(this, otherArray);
 }
 
 Array.prototype.remove = function(element) {
+    // remove the first element that strictly equals <element>
     var index = this.indexOf(element);
     if (index > -1) this.splice(index, 1);
 }
 
 Array.prototype.intersect = function(elements) {
+    // remove each item not in <elements>:
     for (var i=0; i<this.length; i++) {
         if (elements.indexOf(this[i]) == -1) {
             this.splice(i--, 1);
@@ -26,10 +31,15 @@ Array.prototype.intersect = function(elements) {
 }
 
 Array.prototype.insert = function(element, index) {
+    // insert <element> at the given position, shifting the existing
+    // ones further back
     return this.splice(index, 0, element);
 }
 
 Array.prototype.concatNoDuplicates = function(array2) {
+    // return new array with all elements of <array2> added, but without adding
+    // any duplicates. x and y count as duplicates if x.toString() ==
+    // y.toString(), which is useful for arrays of (arrays of) formulas.
     var hash = {};
     var res = [];
     for (var i=0; i<this.length; i++){
@@ -47,6 +57,9 @@ Array.prototype.concatNoDuplicates = function(array2) {
 }
 
 Array.prototype.extendNoDuplicates = function(array2) {
+    // extend this array by all elements of <array2> added, but without adding
+    // any duplicates. x and y count as duplicates if x.toString() ==
+    // y.toString(), which is usefor for arrays of (arrays of) formulas.
     var hash = {};
     for (var i=0; i<this.length; i++){
         hash[this[i].toString()] = true;
@@ -61,6 +74,7 @@ Array.prototype.extendNoDuplicates = function(array2) {
 }
 
 Array.prototype.removeDuplicates = function() {
+    // return new array with no duplicate elements.
     var hash = {};
     var res = [];
     for (var i=0; i<this.length; i++){
@@ -74,6 +88,7 @@ Array.prototype.removeDuplicates = function() {
 }
 
 Array.getArrayOfZeroes = function(length) {
+    // https://jsperf.com/zero-filled-array-creation/17
     for (var i = 0, a = new Array(length); i < length;) a[i++] = 0;
     return a;
 }
@@ -84,12 +99,15 @@ Array.getArrayOfNumbers = function(length) {
 }
 
 Array.prototype.copy = function() {
+    // returns a shallow copy of this array.
     var result = [];
     for (var i=0; i<this.length; i++) result[i] = this[i];
     return result;
 }
 
 Array.prototype.copyDeep = function() {
+    // returns a deep copy of this array (deep only with respect to arrays,
+    // not objects, so objects will be copied by reference).
     var result = [];
     for (var i=0; i<this.length; i++) {
         if (this[i].isArray) result[i] = this[i].copyDeep();
@@ -99,6 +117,8 @@ Array.prototype.copyDeep = function() {
 }
 
 Array.prototype.equals = function(arr2) {
+    // return true iff two (possibly nested) arrays are equal (==) at all
+    // positions
     if (this.length != arr2.length) return false;
     for (var i=0; i<this.length; i++) {
         if (this[i].isArray) {
@@ -110,7 +130,8 @@ Array.prototype.equals = function(arr2) {
     return true;
 }
 
-// Polyfills
+// Polyfill:
+
 if (!Array.prototype.includes) {
     Array.prototype.includes = function(element) {
         for (var i=0; i<this.length; i++) {
@@ -144,5 +165,4 @@ if (!String.prototype.includes) {
     }
 }
 
-// Export a flag to indicate this module has been loaded
 export const arrayExtensionsLoaded = true;
