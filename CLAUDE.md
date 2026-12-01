@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-MacLogic Pro is a fork of [MacLogic II](https://github.com/imapersonman/MacLogic2-Quasar) (by Koissi Adjorlolo) with automatic proof generation. It is an educational proof assistant for learning natural deduction in propositional and first-order logic. Built with Vue 3, Quasar 2.18, and TypeScript 5.
+MacLogic Pro is a fork of [MacLogic II](https://github.com/imapersonman/MacLogic2-Quasar) (by Koissi Adjorlolo) with automatic proof generation. It is an educational proof assistant for learning natural deduction in propositional and first-order logic. Built with Vue 3, Quasar 2.36, and TypeScript 5.
 
 Key features:
 - Interactive proof construction with natural deduction rules
@@ -136,7 +136,7 @@ Renders countermodels in textbook style:
 - **Primed symbols**: The bundled TPG parser accepts MacLogic names such as `a'` and `P''`
 - **Standard interpretation**: Constants always denote distinct objects; automatically enforced via inequality constraints
 - **Absurd handling**: ⋏ converts to `(Zfalsum ∧ ¬Zfalsum)` for TPG compatibility
-- **DPLL-only models**: Only DPLL-produced countermodels are trusted; branch-based extraction is fallback only
+- **Modelfinder-only countermodels**: Only countermodels found by `modelfinder.js` are reported as invalid; an open tableau without one is unknown ("possibly invalid")
 - **Auto-prover lifecycle**: Every request is generation-guarded and cancelled on problem changes, dismissal, and unmount; aborts reject with `AbortError`
 - **Worker correlation**: Auto-prover requests and responses carry request IDs, so overlapping callers cannot consume each other's results
 - **QS soundness**: `qs1`–`qs4` quantify directly over predicates; alphabetic variance alone uses the higher-order transformer representation

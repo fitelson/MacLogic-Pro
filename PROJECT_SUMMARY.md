@@ -52,6 +52,16 @@ Final verification passed: 22 Jest suites / 1,245 tests; the exhaustive
 production build; `git diff --check`; and `npm audit --omit=dev` with zero
 vulnerabilities. The code graph was refreshed after the repairs.
 
+### December 2026: TPG modelfinder and dependency update
+
+The TPG modelfinder was replaced with upstream's cell-based modelfinder
+(github.com/wo/tpg @ 3458a16) while the tableau prover was kept unchanged,
+raising countermodels found on upstream's first-order benchmark from 26 to 38
+of 42 with no loss of valid proofs. Quasar moved to 2.36 with in-range
+dependency bumps, clearing all production `npm audit` findings. Verification:
+23 Jest suites / 1,255 tests, Cypress 276 passed (two skipped), lint,
+typecheck, build, and `git diff --check`.
+
 ## Purpose
 
 The integration allows students to:
@@ -96,7 +106,7 @@ MacLogic-Pro/
 
 The Tree Proof Generator uses the **tableau method** (semantic trees) to determine validity:
 - Attempts to find a closed tableau (proof) for the sequent
-- If no closed tableau exists, uses DPLL-based modelfinder to construct a countermodel
+- In parallel, a separate modelfinder searches for a countermodel (it gets up to 25% of the tableau's CPU time, and all of it once the tableau is exhausted)
 - Uses **free-variable optimization** with unification for efficiency
 
 ### Model Finder (`modelfinder.js`)
@@ -104,12 +114,11 @@ The Tree Proof Generator uses the **tableau method** (semantic trees) to determi
 Since 2026-12 this is upstream TPG's cell-based modelfinder (github.com/wo/tpg @ 3458a16); the tableau prover (`prover.js`) is unchanged.
 
 When a sequent is invalid, the modelfinder constructs a minimal countermodel:
-- **DPLL algorithm** with backtracking and unit propagation
-- **Iterative deepening** - starts with domain size 1, expands as needed
-- **Skolemization and CNF conversion** for systematic search
+- **Clausal form** - prenexing, Skolemization, and CNF (switching to a Tseitin-style definitional transformation when that is smaller)
+- **Increasing domains** - starts with domain size 1 and adds elements until a model is found
+- **Cell-based search** - grounds the clauses over the domain, then assigns values to predicate/function "cells" one at a time with propagation and backtracking
 - **Term interpretation** - assigns domain elements to function terms
-- **Dual-format extraction** - handles both DPLL format (`F[0] -> true`) and branch-based format (`F -> [[0]]`)
-- Produces the **smallest possible countermodel** that falsifies the sequent
+- Produces the **smallest possible countermodel** that falsifies the sequent; `getExtensions()` returns numeric extensions
 - **Internal symbol filtering** - removes internal symbols (e.g., `I`, `Z`-prefixed) from display
 
 ### AST Converter (`prover/ast-to-tpg.ts`)
@@ -263,13 +272,11 @@ The no-back-edges constraints (`~Syx`, `~Szy`, etc.) make any variable collision
 - **Distinct constants**: All individual constants in a formula are required to denote distinct objects. The prover extracts constants from the AST and generates `¬(a = b)` premises for each pair.
 - Modal logic support is available in TPG but not yet exposed in the UI
 - **Absurd handling**: The falsum symbol ⋏ is converted to a contradiction `(Zfalsum ∧ ¬Zfalsum)` so TPG correctly identifies sequents with ⋏ in assumptions as valid (ex falso quodlibet)
-- **Minimal countermodels**: The DPLL-based modelfinder finds the smallest domain that falsifies the sequent through iterative deepening (starts at domain size 1, expands only when necessary)
-- **Fast modelfinder convergence**: The modelfinder runs 100 steps per prover step for faster model discovery, especially for formulas with many constants
-- **Extended modelfinder search**: For complex formulas, the modelfinder continues searching for minimal models even after the tableau step limit (50,000) is reached
-- **Tableau completion check**: The prover only returns "possibly invalid" when both the tableau has completed (no more expansion possible) and the modelfinder has exhausted its search space; this prevents valid formulas from being incorrectly flagged
-- **ES Module compatibility**: Uses explicit `arrayToString()` helper for consistent array formatting across module environments
-- **Robust countermodel extraction**: `getExtensions()` handles multiple internal data formats to ensure predicates display correctly
-- **DPLL-only countermodels**: Only countermodels produced by the DPLL modelfinder are trusted; if DPLL cannot find a finite model, the result is shown as "possibly invalid" (unknown) instead of "Invalid"
+- **Minimal countermodels**: The modelfinder finds the smallest domain that falsifies the sequent (starts at domain size 1, expands only when necessary)
+- **CPU sharing**: The modelfinder gets at most 25% of the tableau's CPU time (`Prover.modelfinderShare`), and all of it once the tableau has nothing left to expand, so proof search for valid sequents is not starved
+- **Responsive yielding**: The search yields every 20ms via `setImmediate`/`MessageChannel` rather than nested `setTimeout` (avoids the browser's 4ms clamp and background-tab throttling)
+- **ES module port**: The upstream TPG files run as strict-mode ES modules; local changes are marked `MacLogic:` in the source
+- **Modelfinder-only countermodels**: Only countermodels found by the modelfinder are reported as "Invalid"; if none is found in time, the result is "possibly invalid" (unknown)
 
 ## Deployment
 
