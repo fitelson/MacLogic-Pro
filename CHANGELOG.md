@@ -4,6 +4,23 @@ All notable changes to MacLogic2 are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+#### TPG modelfinder updated to upstream (github.com/wo/tpg @ 3458a16, 2026-09-11)
+
+- **New modelfinder** (`src/lib/tpg/modelfinder.js`): upstream's cell-based countermodel search replaces the old DPLL modelfinder. On upstream's classical first-order benchmark (42 invalid sequents, 10s limit) countermodels found rose from 26 to 38; no verdict changed on 596 MacLogic textbook-derived sequents.
+- **Tableau prover unchanged** (`prover-bundle.js` split into `prover.js` + `modelfinder.js`); the modelfinder now gets at most 25% of the tableau's CPU time (unlimited once the tableau is exhausted), so valid proofs are as fast as before or faster (77/85 valid benchmark sequents, total 21.7s vs 33.9s).
+- **Faster yielding**: the prover yields via `setImmediate`/`MessageChannel` instead of nested `setTimeout`, avoiding the browser's 4ms timer clamp and background-tab throttling.
+- Parser and formula classes updated to upstream, keeping MacLogic's primed-name support.
+- Added `test/jest/tpg-integration.test.ts` (real prover, unmocked).
+
+#### Dependency updates (in-range)
+
+- Quasar 2.18.7 → 2.36.0 (fixes critical `extend()` prototype-pollution advisory), Vue 3.5.46, vue-router 4.6.5, @quasar/extras 1.18.0, core-js 3.51, plus patch/minor dev-tool updates; caniuse-lite refreshed.
+- `vue`, `babel-jest`, and `@babel/preset-env` are now declared explicitly (previously only transitive).
+- `engines.node` raised to `>= 22` (required by Quasar 2.36).
+- `npm audit --omit=dev`: 11 findings (2 critical) → 0.
+
 ### Added
 
 #### Informative Rule Labels for Sequents and Theorems

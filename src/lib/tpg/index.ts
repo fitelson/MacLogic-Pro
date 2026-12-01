@@ -14,7 +14,8 @@ export {
   QuantifiedFormula,
   ModalFormula
 } from './formula.js';
-export { Prover, Model, ModelFinder } from './prover-bundle.js';
+export { Prover } from './prover.js';
+export { Model, ModelFinder } from './modelfinder.js';
 
 // Re-export types for external use
 export type { Parser as ParserType } from './parser.js';

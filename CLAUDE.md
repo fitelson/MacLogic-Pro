@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-MacLogic Pro is a fork of [MacLogic II](https://github.com/imapersonman/MacLogic2-Quasar) (by Koissi Adjorlolo) with automatic proof generation. It is an educational proof assistant for learning natural deduction in propositional and first-order logic. Built with Vue 3, Quasar 2.18, and TypeScript 5.
+MacLogic Pro is a fork of [MacLogic II](https://github.com/imapersonman/MacLogic2-Quasar) (by Koissi Adjorlolo) with automatic proof generation. It is an educational proof assistant for learning natural deduction in propositional and first-order logic. Built with Vue 3, Quasar 2.36, and TypeScript 5.
 
 Key features:
 - Interactive proof construction with natural deduction rules
@@ -97,9 +97,12 @@ Automatic proof generator for propositional and first-order logic using only bas
 ### TPG Integration (`src/lib/tpg/`)
 
 Integrated tableau prover (from [umsu.de/trees](https://umsu.de/trees)) for validity checking and countermodel generation:
-- `prover-bundle.js` - Tableau prover using free-variable method with unification + DPLL modelfinder (produces minimal countermodels)
-- `parser.js` - TPG formula parser
-- `formula.js` - TPG AST classes (AtomicFormula, BinaryFormula, QuantifiedFormula, ModalFormula)
+- `prover.js` - Tableau prover (free-variable method with unification). MacLogic's long-standing adaptation, kept unchanged apart from scheduling: the modelfinder gets at most `modelfinderShare` (0.25) of the tableau's CPU time, unlimited once the tableau is exhausted, and the loop yields via `setImmediate`/`MessageChannel` (not clamped `setTimeout`)
+- `modelfinder.js` - Upstream TPG cell-based modelfinder (github.com/wo/tpg @ 3458a16, 2026-09-11) as an ES module; produces minimal countermodels. Local changes are marked `MacLogic:` (numeric extensions, strict-mode fixes)
+- `parser.js` - TPG formula parser (upstream @ 3458a16 plus `MacLogic:` primed-name support)
+- `formula.js` - TPG AST classes (AtomicFormula, BinaryFormula, QuantifiedFormula, ModalFormula), upstream @ 3458a16
+- Upstream files are plain scripts; as ES modules they run in strict mode, so check ports with `eslint --no-eslintrc --no-inline-config --rule '{"no-undef":"error"}'` (the files carry `/* eslint-disable */`)
+- `test/jest/tpg-integration.test.ts` runs the real (unmocked) prover; `tpg-wrapper.test.ts` mocks it
 
 **Algorithm notes**: Uses negation normal form internally, converts back to textbook rules for display. Free-variable tableaux with run-time Skolemization for delta expansions.
 
@@ -133,7 +136,7 @@ Renders countermodels in textbook style:
 - **Primed symbols**: The bundled TPG parser accepts MacLogic names such as `a'` and `P''`
 - **Standard interpretation**: Constants always denote distinct objects; automatically enforced via inequality constraints
 - **Absurd handling**: ⋏ converts to `(Zfalsum ∧ ¬Zfalsum)` for TPG compatibility
-- **DPLL-only models**: Only DPLL-produced countermodels are trusted; branch-based extraction is fallback only
+- **Modelfinder-only countermodels**: Only countermodels found by `modelfinder.js` are reported as invalid; an open tableau without one is unknown ("possibly invalid")
 - **Auto-prover lifecycle**: Every request is generation-guarded and cancelled on problem changes, dismissal, and unmount; aborts reject with `AbortError`
 - **Worker correlation**: Auto-prover requests and responses carry request IDs, so overlapping callers cannot consume each other's results
 - **QS soundness**: `qs1`–`qs4` quantify directly over predicates; alphabetic variance alone uses the higher-order transformer representation
@@ -149,12 +152,13 @@ The Cypress curriculum suite deliberately carries one application session
 across generated cases, so `testIsolation: false` in `cypress.config.ts` is a
 required test invariant.
 
-### Verified Baseline (2026-07-16)
+### Verified Baseline (2026-12-01)
 
-- Jest: 22 suites, 1,245 tests passed
+- Jest: 23 suites, 1,255 tests passed
 - Cypress: 276 tests passed in the exhaustive 278-case run
 - Lint, typecheck, production build, and `git diff --check` passed
-- `npm audit --omit=dev`: zero production vulnerabilities
+- `npm audit --omit=dev`: zero production vulnerabilities (after Quasar 2.36 / in-range dependency bumps)
+- Node >= 22 required (Quasar 2.36); `.nvmrc` pins 22
 - Two Cypress tests remain explicitly skipped: `playground` and the redo-stack
   dialog case
 
