@@ -152,12 +152,13 @@ The Cypress curriculum suite deliberately carries one application session
 across generated cases, so `testIsolation: false` in `cypress.config.ts` is a
 required test invariant.
 
-### Verified Baseline (2026-07-16)
+### Verified Baseline (2026-12-01)
 
-- Jest: 22 suites, 1,245 tests passed
+- Jest: 23 suites, 1,255 tests passed
 - Cypress: 276 tests passed in the exhaustive 278-case run
 - Lint, typecheck, production build, and `git diff --check` passed
-- `npm audit --omit=dev`: zero production vulnerabilities
+- `npm audit --omit=dev`: zero production vulnerabilities (after Quasar 2.36 / in-range dependency bumps)
+- Node >= 22 required (Quasar 2.36); `.nvmrc` pins 22
 - Two Cypress tests remain explicitly skipped: `playground` and the redo-stack
   dialog case
 
