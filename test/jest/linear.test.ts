@@ -810,4 +810,101 @@ describe('linearize_ast', () => {
         { as: '1', ln: 1, statement: '(∃w)~(Fw & Ga)', reason: 'Premise' },
         { as: '1', ln: 2, statement: '~(∀w)(Fw & Ga)', reason: '1 qs3' }
     ]))
+
+    test('shared let-redex DAG stays linear and emits distinct proof lines', () => {
+        // Depth-25 diamond over A -> B -> ... -> Z where each d_k uses d_{k-1} twice:
+        // full beta-normal form would have > 2^25 (~33M) AST nodes, while the linearized
+        // proof has O(depth) distinct lines.
+        const depth = 25
+        const names = Array.from({ length: depth + 1 }, (_, k) => String.fromCharCode(65 + k))
+        const props = names.map((n) => ov(n))
+        const dVars = Array.from({ length: depth + 1 }, (_, k) => ov(`d${k}`))
+        const impVars = Array.from({ length: depth }, (_, k) => ov(`f${k}`))
+        let body: Ast = dVars[depth]
+        for (let k = depth; k >= 1; k--) {
+            const doubleUse = andel(props[k - 1], props[k - 1], andi(props[k - 1], props[k - 1], dVars[k - 1], dVars[k - 1]))
+            const step = impe(props[k - 1], props[k], impVars[k - 1], doubleUse)
+            body = app(la(dVars[k], ml(props[k]), body), step)
+        }
+        let ast: Ast = body
+        for (let k = depth - 1; k >= 0; k--) {
+            ast = la(impVars[k], ml(imp(props[k], props[k + 1])), ast)
+        }
+        ast = la(dVars[0], ml(props[0]), ast)
+        for (let k = depth; k >= 0; k--) {
+            ast = la(props[k], o, ast)
+        }
+        const premises = [names[0], ...Array.from({ length: depth }, (_, k) => `${names[k]} -> ${names[k + 1]}`)].join(', ')
+        const start = Date.now()
+        const lines = linearize(ast, premises, names[depth])
+        expect(Date.now() - start).toBeLessThan(1000)
+        expect(lines.length).toBeGreaterThan(depth * 2)
+        expect(lines[lines.length - 1].statement).toBe(names[depth])
+    })
+
+    test('alpha-variant let binder does not hijack quantified premise lookup (H1)', () => {
+        // Exact &E term shape on (∀x)Fx, (∀y)Fy & A ⊢ (∀x)Fx & A:
+        // let binder u3 has type ml(∀y.Fy), alpha-equivalent to premise u1: ml(∀x.Fx).
+        const ast = la(Fv, pred(1), la(A, o, la(u1, ml(forall(x, F(x))), la(u2, ml(and(forall(y, F(y)), A)),
+            flapp(
+                la(u3, ml(forall(y, F(y))), la(u4, ml(A), andi(forall(x, F(x)), A, u1, u4))),
+                andel(forall(y, F(y)), A, u2),
+                ander(forall(y, F(y)), A, u2))))))
+        const lines = linearize(ast, '\\AxFx, \\AyFy & A', '\\AxFx & A')
+        expect(lines).toEqual([
+            { as: '1', ln: 1, statement: '(∀x)Fx', reason: 'Premise' },
+            { as: '2', ln: 2, statement: '(∀y)Fy & A', reason: 'Premise' },
+            { as: '2', ln: 3, statement: 'A', reason: '2 &E' },
+            { as: '1,2', ln: 4, statement: '(∀x)Fx & A', reason: '1,3 &I' }
+        ])
+    })
+
+    test('ill-typed derived rule still throws Sort Error (M1)', () => {
+        const badDs = la(A, o, la(B, o, la(u1, ml(A), flapp(con('ds'), A, B, u1, u1))))
+        const seq = try_parse_then_elaborate_sequent('A', 'B')
+        expect(() => ast_to_proof(badDs, seq)).toThrow(/Sort Error/)
+    })
+
+    test('let-redex used both inside a discharging lambda and outside it', () => {
+        const v = ov('v')
+        const a1 = ov('a1')
+        const ast = la(A, o, la(u1, ml(A),
+            app(
+                la(v, ml(and(A, A)),
+                    andi(imp(A, and(A, A)), and(A, A),
+                        impi(A, and(A, A), la(a1, ml(A), v)),
+                        v)),
+                andi(A, A, u1, u1))))
+        const lines = linearize(ast, 'A', '(A → (A & A)) & (A & A)')
+        expect(lines[lines.length - 1].as).toBe('1')
+        expect(lines[lines.length - 1].statement).toBe('(A → (A & A)) & (A & A)')
+    })
+
+    test('rule conclusion instantiation handles swapped parameter names without capture', () => {
+        const ast = la(B, o, la(A, o, la(u1, ml(B), la(u2, ml(A), andi(B, A, u1, u2)))))
+        const lines = linearize(ast, 'B, A', 'B & A')
+        expect(lines[lines.length - 1].statement).toBe('B & A')
+    })
+
+    test('multi-arg proof let-redex avoids variable capture when floating args', () => {
+        // Outer u1: ml(A), u2: ml(B). Inner let binds u1 := u2's proof? Keep distinct types:
+        // ((λu1: ml(B). λu3: ml(A). andi(B, A, u1, u3)) u2) u1
+        // Here the trailing arg `u1` refers to outer `u1: ml(A)`, NOT the inner let-bound `u1: ml(B)`.
+        const ast = la(A, o, la(B, o, la(u1, ml(A), la(u2, ml(B),
+            flapp(
+                la(u1, ml(B), la(u3, ml(A), andi(B, A, u1, u3))),
+                u2,
+                u1)))))
+        const lines = linearize(ast, 'A, B', 'B & A')
+        expect(lines[lines.length - 1].statement).toBe('B & A')
+    })
+
+    test('lambda shadowing a let-bound variable', () => {
+        const ast = la(A, o, la(B, o, la(u1, ml(A),
+            app(
+                la(u2, ml(A), impi(B, B, la(u2, ml(B), u2))),
+                u1))))
+        const lines = linearize(ast, 'A', 'B → B')
+        expect(lines[lines.length - 1].statement).toBe('B → B')
+    })
 })

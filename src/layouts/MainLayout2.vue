@@ -615,8 +615,13 @@ const runAutoProve = async () => {
     }
   } catch (e) {
     if (autoProofRequest.isCurrent(thisGeneration)) {
-      console.error('Auto-prove error:', e)
-      if (!(e instanceof Error && e.name === 'AbortError')) {
+      if (e instanceof Error && e.name === 'AbortError') {
+        // Cancelled by user or superseded by a newer request.
+      } else if (e instanceof Error && e.name === 'TimeoutError') {
+        console.warn('Auto-prove timed out:', e)
+        autoProveFailed.value = true
+      } else {
+        console.error('Auto-prove error:', e)
         autoProveError.value = e instanceof Error ? e.message : String(e)
       }
     }

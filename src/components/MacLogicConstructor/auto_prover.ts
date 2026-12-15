@@ -400,6 +400,21 @@ function collectEigenVarIds(ast: Ast, base: number, result: Set<string>): void {
     }
 }
 
+function generateFriendlyNames(used: Set<string>, count: number): string[] {
+    const names: string[] = []
+    for (let primes = 0; names.length < count; primes++) {
+        const suffix = '\''.repeat(primes)
+        for (const base of FRIENDLY_NAMES) {
+            const candidate = `${base}${suffix}`
+            if (!used.has(candidate)) {
+                names.push(candidate)
+                if (names.length >= count) break
+            }
+        }
+    }
+    return names
+}
+
 function renameEigenVars(proof: ProofLine[], problemCtx: Ctx, base: number): ProofLine[] {
     const eigenIds = new Set<string>()
     for (const line of proof) {
@@ -411,16 +426,16 @@ function renameEigenVars(proof: ProofLine[], problemCtx: Ctx, base: number): Pro
     for (const [id, type] of ctxEntries(problemCtx)) {
         if (isIndividualType(type)) usedNames.add(id)
     }
-    const available = FRIENDLY_NAMES.filter(n => !usedNames.has(n))
 
     const sortedIds = [...eigenIds].sort((a, b) =>
         parseInt(a.substring(2), 10) - parseInt(b.substring(2), 10)
     )
+    const friendlyNames = generateFriendlyNames(usedNames, sortedIds.length)
 
     let result = proof
     for (let idx = 0; idx < sortedIds.length; idx++) {
         const eigenVar = iv(parseInt(sortedIds[idx].substring(2), 10))
-        const friendly = ov(idx < available.length ? available[idx] : `v${idx + 1}`)
+        const friendly = ov(friendlyNames[idx])
         result = result.map(line => ({
             ...line,
             statement: substitute(eigenVar, friendly, line.statement)

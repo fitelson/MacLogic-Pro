@@ -563,4 +563,34 @@ describe('completeness and timeout regressions', () => {
         expect(result).toBeNull()
         expect(elapsed).toBeLessThan(500)
     })
+    test('eigenvariable renaming overflows to primed MacLogic constants (a\', b\', ...)', () => {
+        const all16 = 'Fa, Fb, Fc, Fd, Fe, Ff, Fg, Fh, Fi, Fj, Fk, Fl, Fm, Fn, Fo, Fp'
+        const result = expectProvable(all16, '\\Ax(Gx -> Gx)')
+        const displayed = display_proof(result).map(l => l.statement).join('\n')
+        expect(displayed).toContain("a'")
+        expect(displayed).not.toMatch(/v\d+/)
+    })
+    test('Pelletier #71 n=3 (3-atom biconditional) proves and linearizes quickly', () => {
+        const start = Date.now()
+        expectProvable('', 'A <-> (B <-> (C <-> (A <-> (B <-> C))))')
+        expect(Date.now() - start).toBeLessThan(2000)
+    })
+    test('Pelletier #71 n=4 (4-atom biconditional) proves and linearizes quickly', () => {
+        const start = Date.now()
+        expectProvable('', 'A <-> (B <-> (C <-> (D <-> (A <-> (B <-> (C <-> D))))))')
+        expect(Date.now() - start).toBeLessThan(2000)
+    })
+    test('Pelletier #71 n=5 (5-atom biconditional) proves and linearizes quickly', () => {
+        const start = Date.now()
+        expectProvable('', 'A <-> (B <-> (C <-> (D <-> (E <-> (A <-> (B <-> (C <-> (D <-> E))))))))')
+        expect(Date.now() - start).toBeLessThan(5000)
+    })
+    test('alpha-variant let binder does not break quantified premise lookup (H1)', () => {
+        expectProvable('\\AxFx, \\AyFy & A', '\\AxFx & A')
+        expectProvable('\\AyFy & A, \\AxFx', '\\AxFx & A')
+        expectProvable('\\AxFx, ~~\\AyFy', '\\AxFx & \\AyFy')
+        expectProvable('\\ExFx, \\EyFy & A', '\\ExFx & A')
+        expectProvable('\\AxFx, A -> \\AyFy, A', '\\AxFx & A')
+        expectProvable('\\Ax(Fx -> Gx), \\Ay(Fy -> Gy) & Fa', '\\Ax(Fx -> Gx) & Ga')
+    })
 })
