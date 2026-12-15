@@ -29,11 +29,14 @@ export const hide_assumptions_in_problems = (new_conclusions: (Ast | AssumptionH
     for (const [index, nc] of new_conclusions.entries()) {
         const np = new_problems[index]
         if (!is_assumption_hiding_conclusion(nc)) { output = [...output, np]; continue }
-        for (const ha of nc.hidden_assumptions)
+        // Remove every hidden assumption, then emit the sub-problem exactly once.
+        let visible_assumptions = np.sequent.assumptions
+        for (const ha of nc.hidden_assumptions) {
             if (!np.sequent.assumptions.contains(ha.id))
                 throw new Error(`Assumptions should contain variable ${ha.id} to hide but it doesn't exist!`)
-            else
-                output = [...output, sub_problem(np.meta_variable, sequent(np.sequent.assumptions.remove(ha.id), np.sequent.conclusion))]
+            visible_assumptions = visible_assumptions.remove(ha.id)
+        }
+        output = [...output, sub_problem(np.meta_variable, sequent(visible_assumptions, np.sequent.conclusion))]
     }
     return output
 }

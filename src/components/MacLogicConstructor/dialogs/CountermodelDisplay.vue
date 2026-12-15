@@ -84,6 +84,14 @@
       <div v-for="(ext, name) in higherArityPredicates" :key="'nary-' + name" class="nary-predicate">Ext({{ name }}): <span class="extension">{{ formatNaryExtension(ext) }}</span></div>
     </div>
 
+    <!-- Constants whose element does not follow from the a ↦ α convention (e.g. primed constants) -->
+    <div v-if="hasAnyDisplayableContent && explainedConstants.length > 0" class="constants-line q-mt-sm" data-cy="countermodelConstants">
+      <span class="text-weight-medium">Constants: </span>
+      <span v-for="(constant, index) in explainedConstants" :key="'const-' + constant.name">
+        <span class="formula">{{ constant.name }}</span> ↦ {{ constant.element }}<span v-if="index < explainedConstants.length - 1">, </span>
+      </span>
+    </div>
+
     <!-- Fallback: show raw data if no formatted display is available -->
     <div v-if="!hasAnyDisplayableContent && hasRawData" class="raw-countermodel q-mt-sm">
       <div class="text-caption text-grey q-mb-xs">Domain: {{ formatDomain }}</div>
@@ -105,6 +113,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { CountermodelData } from '../prover/types';
+import { constantsNeedingExplanation } from '../prover/countermodel-constants';
 
 const props = defineProps<{
   data: CountermodelData;
@@ -170,6 +179,10 @@ const domainMapping = computed(() => {
 function toGreek(n: number): string {
   return domainMapping.value[n] || greekLetters[n] || `α${n}`;
 }
+
+// The tables name elements by Greek letter and never mention constants. That is enough for a, b, c, ...
+// (a is α, b is β), but not for a primed constant such as a', so those are listed explicitly.
+const explainedConstants = computed(() => constantsNeedingExplanation(props.data.constants, toGreek));
 
 // Sort domain elements by their Greek letter assignment
 const sortedDomain = computed(() => {
@@ -470,6 +483,10 @@ td {
 
 .domain-line .extension {
   margin-left: 8px;
+}
+
+.constants-line {
+  font-family: 'Times New Roman', serif;
 }
 
 /* Raw fallback display */

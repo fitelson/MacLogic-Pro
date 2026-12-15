@@ -1,7 +1,5 @@
-import { mv } from 'coastline/src/lambda_pi/shorthands';
-import { Ast } from 'coastline/src/lambda_pi/ast';
-import { matches_with } from 'coastline/src/unification/first_order_match';
-import { ml } from './maclogic_shorthands';
+import { Application, Ast, Constant } from 'coastline/src/lambda_pi/ast';
 
-const X = mv('X')
-export const ml_wrapped = (ast: Ast): boolean => matches_with(ml(X), ast)
+// Assumes beta-normal MacLogic formula ASTs (as produced by elaboration and proof search).
+export const ml_wrapped = (ast: Ast): boolean =>
+  ast instanceof Application && ast.head instanceof Constant && ast.head.id === 'ml';

@@ -6,6 +6,22 @@ All notable changes to MacLogic2 are documented in this file.
 
 ### Changed
 
+#### Auto-prover, proof linearization, parser, and bundle optimizations (2026-12-15)
+
+- **Auto-prover speedup (~35× on hard FOL suite)**: replaced Coastline unification calls in `auto_prover.ts` with direct structural AST matchers, fast beta-normal variable substitution, preclassified `Entry` contexts, reusable saturation tracking, fused classical RAA (with direct `~~G` fallback), single-pass cache keys preserving binder names, capped negative cache (`failCache`), validator-rejection logging, and immediate timeout unwinding. Problem 20 (`⊢ (∀x)(∃y)(∀z)((∃u)Txyu → (∃v)Txzv)`) dropped from ~5.4 s to ~150 ms.
+- **Faster proof linearization & AST helpers**: replaced Coastline's O(N³) `SequentMap` churn and exponential DAG traversal in `linear_proof2.ts` with a hash-keyed `FastSequentMap` and visited-set DFS; replaced unification in `ml_wrapped.ts`, `unwrap_ml.ts`, `elaborate.ts`, and `prover/ast-to-tpg.ts` with direct structural checks.
+- **Linear-time formula parser**: eliminated exponential backtracking in `maclogic_parser.ts` and `parser.ts` by parsing the left factor once with an optional `(connective, factor)` tail.
+- **TPG validity checking moved to Web Worker**: added `prover/tpg.worker.ts`, `prover/tpg-async.ts`, `prover/tpg-runner.ts`, `prover/tpg-cache.ts`, and `prover/tpg-worker-factory.ts`; `MainLayout2.vue` runs TPG off the main thread and no longer imports `src/lib/tpg/array.js` on the main thread. Converted `prover.js` `nextStep` slice recursion into an iterative loop.
+- **Smaller production bundle**: moved 276 KB of Cypress `test_scripts` out of `src/assets/maclogic_problems.ts` into `test/cypress/support/maclogic_problem_test_scripts.ts` (main app chunk 302 KB → 143 KB).
+
+#### Codebase review bug fixes & hardening (2026-12-15)
+
+- **Proof completion & QS fixes**: fixed proof-completion errors with unused/duplicated premises + detours (`linear_proof2.ts`), stopped `qs2`/`qs4` from leaking internal `$x_1` bound names into proof lines/TPG/Auto Prove (`construction_interaction.ts`, `assert_linear_proof_is_valid.ts`), and kept QS/AV from leaking branch-local eigenvariables into global `problem_ctx`.
+- **Crash recovery & error dialog**: fixed the Vue production circular-JSON crash in `MainLayout2.vue`'s fatal error dialog, added Dismiss/Restart/Reload recovery controls, and guarded `InteractionController` so throws never leave `state` undefined.
+- **TPG ⋏/⊤ encoding & countermodel symbols**: encoded ⋏/⊤ as `($ ∧ ¬$)` / `($ ∨ ¬$)` instead of `(Zfalsum ∧ ¬Zfalsum)` (fixing parse errors with bound `s`/`u` and spurious constants) and preserved user predicates `I` and `Z` in countermodels (`ast-to-tpg.ts`, `tpg-runner.ts`); displayed explicit mappings for primed constants in `CountermodelDisplay.vue`.
+- **UI & worker reliability**: fixed global Enter listener leaking into dialogs/errors, aligned SI/TI substitution dialog with the app parser for primed names, fixed `UnifyingAssumptionDialog` `@keyup.enter`, reset `validityChecking` when the stack empties, cleaned up auto-proof drag listeners on unmount, added watchdog + per-worker pending tracking in `auto-prover-async.ts`, and hardened `scripts/release-and-deploy.sh` with a clean-tree check and two-phase `rsync`.
+- **Expanded Jest coverage**: 31 suites, 1,702 tests (including all 253 curriculum scripts replayed through the kernel and all 51 derived rules verified in TPG).
+
 #### TPG modelfinder updated to upstream (github.com/wo/tpg @ 3458a16, 2026-09-11)
 
 - **New modelfinder** (`src/lib/tpg/modelfinder.js`): upstream's cell-based countermodel search replaces the old DPLL modelfinder. On upstream's classical first-order benchmark (42 invalid sequents, 10s limit) countermodels found rose from 26 to 38; no verdict changed on 596 MacLogic textbook-derived sequents.

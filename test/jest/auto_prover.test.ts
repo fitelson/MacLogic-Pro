@@ -521,3 +521,46 @@ describe('unprovable FOL', () => {
         expectUnprovable('\\ExFx', '\\ExGx')
     })
 })
+
+// ── Completeness & timeout regressions ──────────────────────
+
+describe('completeness and timeout regressions', () => {
+    test('(((~~P & Q) → R) ∨ R) ⊢ ((~~P & Q) → R) (elim fallback after invertible intro)', () => {
+        expectProvable('(((~~P & Q) -> R) \\/ R)', '((~~P & Q) -> R)')
+    })
+    test('P, (~(P & Q) & P) → Q ⊢ P & Q (whole-goal DN on conjunction)', () => {
+        expectProvable('P, (~(P & Q) & P) -> Q', 'P & Q')
+    })
+    test('P, (~(P → Q) & P) → Q ⊢ P → Q (whole-goal DN on implication)', () => {
+        expectProvable('P, (~(P -> Q) & P) -> Q', 'P -> Q')
+    })
+    test('Fa, (~∀xFx & Fa) → ∀xFx ⊢ ∀xFx (whole-goal DN on universal)', () => {
+        expectProvable('Fa, (~\\AxFx & Fa) -> \\AxFx', '\\AxFx')
+    })
+    test('∀x∀yPxy, ∀x∀zPxz, (∀zPaz & Q) → R, Q ⊢ R (alpha-variant universal instances)', () => {
+        expectProvable('\\Ax\\AyPxy, \\Ax\\AzPxz, (\\AzPaz & Q) -> R, Q', 'R')
+    })
+    test('∀x(Fx → ~~Q), Fa, ∀x(((Fx → ~~Q) & Fx) → R), ~R ⊢ ⊥ (saturation reuse after MP)', () => {
+        expectProvable('\\Ax(Fx -> ~~Q), Fa, \\Ax(((Fx -> ~~Q) & Fx) -> R), ~R', 'absurd')
+    })
+    test('~(P & Q) → P, ((~(P & Q) → P) ∨ Q) → ~~(P & Q), R ⊢ P & Q (direct ~~G implication via DN)', () => {
+        expectProvable('~(P & Q) -> P, ((~(P & Q) -> P) \\/ Q) -> ~~(P & Q), R', 'P & Q')
+    })
+    test('∀x(Fx → ~~Q), Fa → ~~Q, Fa, ((Fa → ~~Q) & Fa) → R, ~R ⊢ ⊥ (existing universal instance consumed)', () => {
+        expectProvable('\\Ax(Fx -> ~~Q), Fa -> ~~Q, Fa, ((Fa -> ~~Q) & Fa) -> R, ~R', 'absurd')
+    })
+    test('~(∀xFx → A), ~(∀yFy → A), Q, (∀yFy & Q) → A ⊢ ⊥ (preserve binder names in negative cache)', () => {
+        expectProvable('~(\\AxFx -> A), ~(\\AyFy -> A), Q, (\\AyFy & Q) -> A', 'absurd')
+    })
+    test('timeout stops promptly on branching disjunctions', () => {
+        const sequent = try_parse_then_elaborate_sequent(
+            'A \\/ B, C \\/ D, E \\/ F, G \\/ H, I \\/ J, K \\/ L, M \\/ N, O \\/ P, Q \\/ R',
+            'Z'
+        )
+        const start = Date.now()
+        const result = autoProve(sequent, 50)
+        const elapsed = Date.now() - start
+        expect(result).toBeNull()
+        expect(elapsed).toBeLessThan(500)
+    })
+})

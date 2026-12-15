@@ -101,3 +101,52 @@ describe('TPG integration (real prover)', () => {
     expect(r.aborted).toBe(true)
   })
 })
+
+// H6 of the 2026-12-15 review: `I` and every letter starting with `Z` used to be treated as internal
+// symbols and dropped from countermodels and proof guides. They are ordinary MacLogic letters.
+describe('TPG integration: user symbols are never hidden', () => {
+  beforeEach(() => clearValidityCache())
+
+  test('I ⊢ J shows the value of I', async () => {
+    const r = await checkValidity('I |= J')
+    expect(r.valid).toBe(false)
+    expect(r.counterModel?.predicates).toEqual({ I: true, J: false })
+  })
+
+  test('Z ⊢ A shows the value of Z', async () => {
+    const r = await checkValidity('Z |= A')
+    expect(r.valid).toBe(false)
+    expect(r.counterModel?.predicates).toEqual({ Z: true, A: false })
+  })
+
+  test('predicates I and Z with arguments keep their extensions', async () => {
+    const r = await checkValidity('Ia, Zab, ¬(a = b) |= Ib')
+    expect(r.valid).toBe(false)
+    const cm = r.counterModel!
+    expect(Object.keys(cm.predicates).sort()).toEqual(['I', 'Z'])
+    expect(cm.predicateArities).toEqual({ I: 1, Z: 2 })
+    expect(cm.predicates.I).toEqual([cm.constants.a])
+    expect(cm.predicates.Z).toEqual([[cm.constants.a, cm.constants.b]])
+    expect(Object.keys(cm.constants).sort()).toEqual(['a', 'b'])
+  })
+
+  test('the proof guide keeps I and Z', async () => {
+    const r = await checkValidity('I, I → Z |= Z')
+    expect(r.valid).toBe(true)
+    expect(r.proofGuide?.atoms).toEqual(expect.arrayContaining(['I', 'Z']))
+  })
+
+  test('only the reserved symbol of the ⋏ encoding is hidden', async () => {
+    const r = await checkValidity('I ∨ Z |= ($ ∧ ¬$)')
+    expect(r.valid).toBe(false)
+    const predicates = r.counterModel!.predicates
+    expect(Object.keys(predicates).sort()).toEqual(['I', 'Z'])
+    expect(predicates.I === true || predicates.Z === true).toBe(true)
+  })
+
+  test('symbols the prover adds later (Skolem constants) are not reported as user constants', async () => {
+    const r = await checkValidity('∃xFx, ¬(a = b) |= Fa')
+    expect(r.valid).toBe(false)
+    expect(Object.keys(r.counterModel!.constants).sort()).toEqual(['a', 'b'])
+  })
+})

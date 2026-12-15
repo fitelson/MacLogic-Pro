@@ -5,14 +5,23 @@ import { absurd, and, exists, forall, iff, imp, not, or } from './maclogic_short
 import { flapp, ov } from 'coastline/src/lambda_pi/shorthands'
 import { first, is_empty, is_object, rest } from 'coastline/src/utilities'
 
-const bin_op = (c_f: (x: Ast, y: Ast) => Ast, factor: Pa.Parser<unknown>, connector: Pa.Parser<unknown>) =>
-    Pa.seq(factor, connector.wrap(Pa.optWhitespace, Pa.optWhitespace), factor).map(([l,, r]) => c_f(l as Ast, r as Ast))
+type BinaryConstructor = (x: Ast, y: Ast) => Ast
+
+const connective = (c_f: BinaryConstructor, ...symbols: string[]): Pa.Parser<BinaryConstructor> =>
+    Pa.alt(...symbols.map((symbol) => Pa.string(symbol))).map(() => c_f)
+
+// One factor, then at most one `connective factor` tail.
+// The left factor is parsed exactly once. Trying `Factor & Factor`, `Factor ∨ Factor`, ... as separate
+// alternatives re-parsed it for every connective, which is exponential in the nesting depth.
+const expression = (factor: Pa.Parser<unknown>, any_connective: Pa.Parser<BinaryConstructor>): Pa.Parser<Ast> =>
+    Pa.seq(factor, Pa.seq(any_connective.wrap(Pa.optWhitespace, Pa.optWhitespace), factor).atMost(1))
+        .map(([l, tail]) => tail.length === 0 ? l as Ast : tail[0][0](l as Ast, tail[0][1] as Ast))
 
 const wrap = (p: Pa.Parser<unknown>): Pa.Parser<unknown> =>
     Pa.alt(p.wrap(Pa.string('('), Pa.string(')')), p.wrap(Pa.string('['), Pa.string(']')), p.wrap(Pa.string('{'), Pa.string('}')))
 
 const LFOL: Pa.Language = Pa.createLanguage({
-    Expression: (r) => Pa.alt(r.And, r.Or, r.Implies, r.Iff, r.Factor).wrap(Pa.optWhitespace, Pa.optWhitespace),
+    Expression: (r) => expression(r.Factor, r.Connective).wrap(Pa.optWhitespace, Pa.optWhitespace),
     Factor: (r) => Pa.alt(r.Exists, r.Forall, r.Not, r.Predicate, wrap(r.Expression)),
     Absurd: () =>
         Pa.alt(
@@ -30,10 +39,12 @@ const LFOL: Pa.Language = Pa.createLanguage({
                 r.Individual.sepBy(Pa.string(''))).map(([p, xs]) => is_empty(xs) ? ov(p) : flapp(ov(p), first(xs), ...rest(xs)))
         ),
     Not: (r) => Pa.alt(Pa.string('~'), Pa.string('¬'), Pa.string('-')).skip(Pa.optWhitespace).then(r.Factor).map((f) => not(f)),
-    And: (r) => bin_op(and, r.Factor, Pa.alt(Pa.string('&'), Pa.string('^'), Pa.string('/\\'), Pa.string('∧'))),
-    Or: (r) => bin_op(or, r.Factor, Pa.alt(Pa.string('\\/'), Pa.string('∨'))),
-    Implies: (r) => bin_op(imp, r.Factor, Pa.alt(Pa.string('->'), Pa.string('→'))),
-    Iff: (r) => bin_op(iff, r.Factor, Pa.alt(Pa.string('<->'), Pa.string('↔'))),
+    Connective: () => Pa.alt(
+        connective(and, '&', '^', '/\\', '∧'),
+        connective(or, '\\/', '∨'),
+        connective(imp, '->', '→'),
+        connective(iff, '<->', '↔')
+    ),
     Forall: (r) => Pa.alt(
         Pa.seq(Pa.alt(Pa.string('\\A'), Pa.string('\\U'), Pa.string('∀')), r.Individual, r.Factor).map(([, x, f]) => forall(x, f)),
         Pa.seq(Pa.seq(Pa.alt(Pa.string('\\A'), Pa.string('\\U'), Pa.string('∀')), r.Individual).wrap(Pa.string('('), Pa.string(')')), r.Factor).map(([[, x], f]) => forall(x, f))

@@ -2,28 +2,31 @@
   <q-layout view="hHh LpR lFf">
     <!-- Displaying Error -->
     <div v-if="defined(display_error)">
-      <q-dialog ref="dialog" model-value persistent>
-        <q-card>
+      <q-dialog model-value persistent data-cy="fatalErrorDialog">
+        <q-card style="min-width: 350px; max-width: 80vw;">
           <q-card-section class="text-h5">Something bad happened and MacLogic doesn't know why!</q-card-section>
           <q-card-section>
-            Please report this bug at <a href="https://github.com/fitelson/MacLogic-Pro/issues" target="_blank">https://github.com/fitelson/MacLogic-Pro/issues</a>.
+            Please report this bug at <a href="https://github.com/fitelson/MacLogic-Pro/issues" target="_blank" rel="noopener">https://github.com/fitelson/MacLogic-Pro/issues</a>.
             Include a brief description of what you were doing before you encountered this message.
           </q-card-section>
           <q-card-section>
-              {{ display_error.error }}
+            Your proof is still at the last step that worked. You can dismiss this message and carry on,
+            restart the problem, or reload the page.
           </q-card-section>
           <q-card-section>
-            Component:
-            <pre>
-{{ JSON.stringify(display_error.vm, null, 2) }}
-            </pre>
+            <div data-cy="fatalErrorMessage"><b>Error:</b> {{ display_error.message }}</div>
+            <div v-if="display_error.info"><b>While:</b> {{ display_error.info }}</div>
+            <div v-if="display_error.component"><b>Component:</b> {{ display_error.component }}</div>
           </q-card-section>
-          <q-card-section>
+          <q-card-section v-if="display_error.state">
             State:
-            <pre>
-{{ JSON.stringify(display_maclogic_state(state), null, 2) }}
-            </pre>
+            <pre class="fatal-error-state">{{ display_error.state }}</pre>
           </q-card-section>
+          <q-card-actions align="right">
+            <q-btn flat label="Reload Page" @click="reload_page()" data-cy="fatalErrorReload" />
+            <q-btn flat label="Restart Problem" @click="restart_after_fatal_error()" data-cy="fatalErrorRestart" />
+            <q-btn color="primary" label="Dismiss" autofocus @click="dismiss_fatal_error()" data-cy="fatalErrorDismiss" />
+          </q-card-actions>
         </q-card>
       </q-dialog>
     </div>
@@ -341,7 +344,7 @@ import { QBtn } from 'quasar';
 import QuantifierShiftSubstitutionDialog from '../components/MacLogicConstructor/dialogs/QuantifierShiftSubstitutionDialog.vue';
 import AlphabeticVarianceSubstitutionDialog from 'src/components/MacLogicConstructor/dialogs/AlphabeticVarianceSubstitutionDialog.vue';
 import { display_maclogic_state } from 'src/components/MacLogicConstructor/construction_interaction'
-import { checkValidity } from 'src/components/MacLogicConstructor/prover/tpg-wrapper';
+import { checkValidityAsync } from 'src/components/MacLogicConstructor/prover/tpg-async';
 import { sequentToTpgInput, sequentHasQuantifiers } from 'src/components/MacLogicConstructor/prover/ast-to-tpg';
 import CountermodelDisplay from 'src/components/MacLogicConstructor/dialogs/CountermodelDisplay.vue';
 import { autoProveAsync } from 'src/components/MacLogicConstructor/auto-prover-async'
@@ -405,7 +408,11 @@ const getDrawerBounds = () => {
   return getAutoProofDrawerBounds(window.innerWidth, leftDrawerOpen.value)
 }
 
+// Removes the document listeners of the drag in progress, if there is one.
+let stopDragAutoProof: (() => void) | null = null
+
 const startDragAutoProof = (e: MouseEvent) => {
+  stopDragAutoProof?.()
   dragOffset = { x: e.clientX - autoProofPos.value.x, y: e.clientY - autoProofPos.value.y }
   const onMouseMove = (ev: MouseEvent) => {
     const newX = ev.clientX - dragOffset.x
@@ -419,9 +426,11 @@ const startDragAutoProof = (e: MouseEvent) => {
   const onMouseUp = () => {
     document.removeEventListener('mousemove', onMouseMove)
     document.removeEventListener('mouseup', onMouseUp)
+    if (stopDragAutoProof === onMouseUp) stopDragAutoProof = null
   }
   document.addEventListener('mousemove', onMouseMove)
   document.addEventListener('mouseup', onMouseUp)
+  stopDragAutoProof = onMouseUp
 }
 
 const moveAutoProofWithKeyboard = (event: KeyboardEvent) => {
@@ -453,10 +462,28 @@ const timeoutOptions = [
   { label: '60s', value: 60 },
 ]
 
-const keyup_event_listener = (event) => {
-  if (event.code === 'Enter' && runTacticButton.value !== null && can_run_tactic.value && !defined(state.value.request))
-    // @ts-ignore
-    runTacticButton.value.click()
+// Enter released in a text field, a select, a menu or anywhere inside a dialog belongs to that control.
+const enter_belongs_to_target = (target: EventTarget | null): boolean =>
+  target instanceof Element &&
+  target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), .q-field, .q-menu, .q-dialog') !== null
+
+// Enter applies the selected rule, but only when nothing else on screen could be meant by it.
+const keyup_event_listener = (event: KeyboardEvent) => {
+  if (event.code !== 'Enter') return
+  if (enter_belongs_to_target(event.target)) return
+  // An error or a request for input is showing: Enter must not apply a rule behind it.
+  if (defined(display_error.value) || defined(state.value.error) || defined(state.value.request)) return
+  // Any other dialog (custom problem entry, invalid sub-problem, ...) is open.
+  if (showInvalidDialog.value || document.querySelector('.q-dialog') !== null) return
+  if (runTacticButton.value !== null && can_run_tactic.value) {
+    try {
+      // @ts-ignore
+      runTacticButton.value.click()
+    } catch (error) {
+      // Not raised inside a Vue handler, so onErrorCaptured never sees it.
+      report_fatal_error(error, 'applying the selected rule with Enter', undefined)
+    }
+  }
 }
 
 onMounted(() => {
@@ -465,6 +492,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keyup', keyup_event_listener)
+  stopDragAutoProof?.()
   autoProofRequest.cancel()
   validityAbortController?.abort()
 })
@@ -599,13 +627,58 @@ const start = (s: Sequent) => {
   start_with_sequent(s)
 }
 
+// Only plain strings are kept. The component instance handed to onErrorCaptured must never be stored
+// or stringified: in a production build JSON.stringify on it throws (circular structure), and that
+// exception, raised while rendering this layout, left the page frozen with no dialog at all.
 type ErrorToDisplay = {
-  error: Error
-  vm: any
+  message: string
   info: string
+  component: string | undefined
+  state: string | undefined
 }
 
 const display_error: Ref<ErrorToDisplay | undefined> = ref(undefined)
+
+const describe_or_undefined = (describe: () => unknown): string | undefined => {
+  try {
+    const description = describe()
+    return is_string(description) && description.length > 0 ? description : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const report_fatal_error = (error: unknown, info: string, vm: any) => {
+  console.error('MacLogic caught an unexpected error:', error)
+  display_error.value = {
+    message: describe_or_undefined(() => error instanceof Error ? (error.message || error.name) : String(error)) ?? 'Unknown error',
+    info: describe_or_undefined(() => info) ?? '',
+    component: describe_or_undefined(() => vm?.$options?.name ?? vm?.$options?.__name),
+    state: describe_or_undefined(() => JSON.stringify(display_maclogic_state(state.value), null, 2))
+  }
+}
+
+// The interaction controller restores the last valid state when a step throws, so dismissing is safe.
+const dismiss_fatal_error = () => {
+  display_error.value = undefined
+}
+
+const restart_after_fatal_error = () => {
+  display_error.value = undefined
+  try {
+    if (state.value.mode === 'EnterProblem' || !defined(state.value.main_problem))
+      ic.value.restart()
+    else
+      restart_problem()
+  } catch (error) {
+    console.error('Could not restart the problem; returning to problem selection:', error)
+    ic.value.restart()
+  }
+}
+
+const reload_page = () => {
+  window.location.reload()
+}
 
 // selected_tactic_rule
 // main_problem_string_split
@@ -627,12 +700,8 @@ const display_error: Ref<ErrorToDisplay | undefined> = ref(undefined)
 // expanded_derivation_ids
 // derivation_tree
 
-onErrorCaptured((error: Error, vm, info: string) => {
-  display_error.value = {
-    error,
-    vm,
-    info
-  }
+onErrorCaptured((error: unknown, vm, info: string) => {
+  report_fatal_error(error, info, vm)
   return false
 })
 
@@ -873,7 +942,7 @@ watch(current_problem, async (newProblem) => {
     validityAbortController = abortController
     try {
       const tpgInput = sequentToTpgInput(newProblem.sequent)
-      const result = await checkValidity(tpgInput, 10000, abortController.signal)
+      const result = await checkValidityAsync(tpgInput, 10000, abortController.signal)
       // Only apply result if this is still the current generation
       if (thisGeneration === validityCheckGeneration) {
         validityResult.value = result
@@ -895,6 +964,8 @@ watch(current_problem, async (newProblem) => {
     }
   } else {
     validityResult.value = null
+    // A check that was in flight has just been aborted; its `finally` no longer owns the flag.
+    validityChecking.value = false
   }
 }, { immediate: true })
 
@@ -992,5 +1063,12 @@ const assert_def = <T>(t: T | undefined | null): T => {
   padding: 16px;
   overflow: auto;
   max-height: calc(100vh - 100px);
+}
+
+.fatal-error-state {
+  max-height: 30vh;
+  overflow: auto;
+  margin: 0;
+  font-size: 12px;
 }
 </style>

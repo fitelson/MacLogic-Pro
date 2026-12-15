@@ -6,14 +6,21 @@ import { S } from './s'
 import { ErrorInAssumptions, ErrorInConclusion, SequentError } from './sequent_error'
 import { is_individual, is_negation, is_bin_op, is_predicate } from './elaborate'
 
-const bin_op = (ac: string, factor: P.Parser<unknown>, connector: P.Parser<unknown>) =>
-    P.seq(factor, connector.wrap(P.optWhitespace, P.optWhitespace), factor).map(([l,, r]) => [ac, l, r])
+const connective = (ac: string, ...symbols: string[]): P.Parser<string> =>
+    P.alt(...symbols.map((symbol) => P.string(symbol))).map(() => ac)
+
+// One factor, then at most one `connective factor` tail.
+// The left factor is parsed exactly once. Trying `Factor & Factor`, `Factor ∨ Factor`, ... as separate
+// alternatives re-parsed it for every connective, which is exponential in the nesting depth.
+const expression = (factor: P.Parser<unknown>, any_connective: P.Parser<string>): P.Parser<unknown> =>
+    P.seq(factor, P.seq(any_connective.wrap(P.optWhitespace, P.optWhitespace), factor).atMost(1))
+        .map(([l, tail]) => tail.length === 0 ? l : [tail[0][0], l, tail[0][1]])
 
 const wrap = (p: P.Parser<unknown>): P.Parser<unknown> =>
     P.alt(p.wrap(P.string('('), P.string(')')), p.wrap(P.string('['), P.string(']')), p.wrap(P.string('{'), P.string('}')))
 
 const LFOL = P.createLanguage({
-    Expression: (r) => P.alt(r.And, r.Or, r.Implies, r.Iff, r.Factor/*, r.Individual*/).wrap(P.optWhitespace, P.optWhitespace),
+    Expression: (r) => expression(r.Factor, r.Connective).wrap(P.optWhitespace, P.optWhitespace),
     Factor: (r) => P.alt(r.Exists, r.Forall, r.Not, r.Predicate, wrap(r.Expression)),
     Absurd: () =>
         P.alt(
@@ -31,10 +38,12 @@ const LFOL = P.createLanguage({
                 r.Individual.sepBy(P.string(''))).map(([p, xs]) => [p, ...xs])
         ),
     Not: (r) => P.alt(P.string('~'), P.string('¬'), P.string('-')).skip(P.optWhitespace).then(r.Factor).map((f) => ['~', f]),
-    And: (r) => bin_op('&', r.Factor, P.alt(P.string('&'), P.string('^'), P.string('/\\'), P.string('∧'))),
-    Or: (r) => bin_op('∨', r.Factor, P.alt(P.string('\\/'), P.string('∨'))),
-    Implies: (r) => bin_op('→', r.Factor, P.alt(P.string('->'), P.string('→'))),
-    Iff: (r) => bin_op('↔', r.Factor, P.alt(P.string('<->'), P.string('↔'))),
+    Connective: () => P.alt(
+        connective('&', '&', '^', '/\\', '∧'),
+        connective('∨', '\\/', '∨'),
+        connective('→', '->', '→'),
+        connective('↔', '<->', '↔')
+    ),
     Forall: (r) => P.alt(
         P.seq(P.alt(P.string('\\A'), P.string('\\U'), P.string('∀')), r.Individual, r.Factor).map(([, x, f]) => ['∀', x, f]),
         P.seq(P.seq(P.alt(P.string('\\A'), P.string('\\U'), P.string('∀')), r.Individual).wrap(P.string('('), P.string(')')), r.Factor).map(([[, x], f]) => ['∀', x, f])

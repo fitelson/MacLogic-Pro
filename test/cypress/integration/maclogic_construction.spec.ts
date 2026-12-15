@@ -1,6 +1,7 @@
 import { defined, first, is_empty, rest } from 'coastline/src/utilities'
 import { root_directory } from 'assets/maclogic_problems'
 import { is_problem_description, is_problem_directory, ProblemCommand, ProblemDescription, ProblemDirectory, ProblemEntry } from 'src/components/MacLogicConstructor/problem_browser'
+import { problem_test_scripts } from '../support/maclogic_problem_test_scripts'
 
 const to_visit = '#/'
 const valid_variable_names = ['q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z']
@@ -23,38 +24,53 @@ const run_problem_command = (p: ProblemCommand) => {
     else throw new Error(`Unrecognized ProblemCommand:\n${JSON.stringify(p)}`)
 }
 
-const test_specific_problem_entry = (e: ProblemEntry, ...names: string[]): void => {
+const test_specific_problem_entry_at = (e: ProblemEntry, prefix: string, ...names: string[]): void => {
+    const path = prefix ? `${prefix}/${e.name}` : e.name
     if (is_empty(names)) {
         if (is_problem_description(e))
-            test_problem_description(e)
+            test_problem_description(e, path)
         else if (is_problem_directory(e))
-            test_problem_directory(e)
+            test_problem_directory(e, path)
     } else if (is_problem_description(e)) {
         // just run anyway, even though we overshot.
-        test_problem_description(e)
+        test_problem_description(e, path)
     } else if (is_problem_directory(e)) {
         const next_entry = e.entries.find((e) => e.name === first(names))
         if (!defined(next_entry))
             throw new Error(`Can\'t find ProblemEntry with name ${first(names)}`)
-        test_specific_problem_entry(next_entry, ...rest(names))
+        test_specific_problem_entry_at(next_entry, path, ...rest(names))
     }
 }
 
-const test_problem_directory = (d: ProblemDirectory) =>
-    describe(d.name, () => d.entries.forEach(test_problem_entry))
+const test_specific_problem_entry = (e: ProblemEntry, ...names: string[]): void => {
+    test_specific_problem_entry_at(e, '', ...names)
+}
 
-const test_problem_description = (d: ProblemDescription) =>
+const test_problem_directory = (d: ProblemDirectory, path: string) =>
+    describe(d.name, () => d.entries.forEach((entry) => test_problem_entry(entry, path)))
+
+const test_problem_description = (d: ProblemDescription, path: string) => {
+    const scripts = d.test_scripts ?? problem_test_scripts[path]
+    // A curriculum problem without a script would otherwise generate no test at all and pass silently.
+    it(`${d.name}: has a test script (${path})`, () => {
+        expect(scripts, `test scripts for '${path}'`).to.be.an('array').that.is.not.empty
+        scripts.forEach((script, index) => expect(script, `test script ${index} for '${path}'`).to.be.an('array').that.is.not.empty)
+    })
+    if (!defined(scripts) || is_empty(scripts))
+        return
     describe(`${d.name}: constructs ${d.assumptions} ⊢ ${d.conclusion}`, () => {
         before(() => start_problem(d.assumptions, d.conclusion))
         afterEach(() => { assert_finished(); restart() })
-        d.test_scripts?.forEach((script, index) => it(`test script at index ${index}`, () => script.forEach(run_problem_command)))
+        scripts.forEach((script, index) => it(`test script at index ${index}`, () => script.forEach(run_problem_command)))
     })
+}
 
-const test_problem_entry = (entry: ProblemEntry) => {
+const test_problem_entry = (entry: ProblemEntry, prefix: string) => {
+    const path = prefix ? `${prefix}/${entry.name}` : entry.name
     if (is_problem_directory(entry))
-        return test_problem_directory(entry)
+        return test_problem_directory(entry, path)
     else if (is_problem_description(entry))
-        return test_problem_description(entry)
+        return test_problem_description(entry, path)
     throw new Error(`Unrecognized ProblemEntry:\n${JSON.stringify(entry)}`)
 }
 

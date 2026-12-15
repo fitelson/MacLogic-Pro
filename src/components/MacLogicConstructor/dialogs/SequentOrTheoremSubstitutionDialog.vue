@@ -18,7 +18,7 @@
       </q-card-section>
       <q-card-actions class="float-right">
         <q-btn @click="cancelDialog()" label="Cancel Tactic" v-close-popup data-cy="cancelTactic" />
-        <q-btn color="primary" ref="okayButton" @click="createdSubstitution(transformed_sub)" :disable="some_substitution_string_is_invalid" label="OK" v-close-popup data-cy="closeSequentOrTheoremSubstitutionDialog" />
+        <q-btn color="primary" ref="okayButton" @click="confirm_substitution()" :disable="some_substitution_string_is_invalid" label="OK" v-close-popup data-cy="closeSequentOrTheoremSubstitutionDialog" />
       </q-card-actions>
     </q-card>
   </q-dialog>
@@ -28,20 +28,19 @@
 import { Ref, ref, computed, onMounted, onUnmounted } from 'vue'
 import { defined, is_empty } from 'coastline/src/utilities';
 import { Ast } from 'coastline/src/lambda_pi/ast'
+import { ov } from 'coastline/src/lambda_pi/shorthands';
 import { instantiate_rule_directly } from '../instantiate_rule';
 import { unelaborate } from '../elaborate';
 import { unparse } from '../parser';
-import { Substitution } from 'coastline/src/unification/first_order';
-import { is_valid_prop_string } from '../is_valid_prop';
 import { ProvenSequentSubstitution } from '../construction_interaction';
-import { parse_sequent_substitution } from '../parse_sequent_substitution';
+import { elaborate_sequent_substitution, proven_sequent_substitution_from_elaboration, SequentSubstitutionElaboration } from '../parse_sequent_substitution';
 import Parsimmon from 'parsimmon'
 import { InputParser } from '../interfaces/input_parser';
 import { MLElaborationErrorV1 } from '../interfaces/maclogic_ii_input_parser';
 import { Ctx } from 'coastline/src/logical_framework/ctx';
-import { is_proven_sequent, ProvenSequent } from '../proven_sequent';
+import { is_proven_sequent } from '../proven_sequent';
 
-const { ruleAst, variableIds, inputParser, problemCtx } = defineProps<{
+const { ruleAst, variableIds, inputParser, problemCtx, createdSubstitution } = defineProps<{
   inputParser: InputParser<Parsimmon.Failure, MLElaborationErrorV1>
   problemCtx: Ctx
   tacticDisplay: string
@@ -73,50 +72,40 @@ onUnmounted(() => {
   removeEventListener('keyup', keyup_event_listener)
 })
 
-const elaboration_pss: Ref<{ [variable_id: string]: ProvenSequent | Parsimmon.Failure | MLElaborationErrorV1 }> = computed(() => {
-  let elaborations = {}
-  let current_ctx: Ctx = problemCtx
-  const sequent_substitution_entries = Object.entries(sequent_substitutions.value)
-  let index = 0
-  for (index = 0; index < sequent_substitution_entries.length; index++) {
-    const id = sequent_substitution_entries[index][0]
-    const instance_text = sequent_substitution_entries[index][1].length === 0
-      ? id
-      : sequent_substitution_entries[index][1]
-    const elaborated = inputParser.parse_and_elaborate_with_ctx(current_ctx, instance_text)
-    elaborations[id] = elaborated
-    if (inputParser.is_parse_error(elaborated) || inputParser.is_elaboration_error(elaborated))
-      break
-    current_ctx = elaborated.assumptions
-  }
-  index++
-  for (let rest_index = index; rest_index < sequent_substitution_entries.length; rest_index++)
-    elaborations[sequent_substitution_entries[index][0]] = undefined
-  return elaborations
-})
+const sequent_substitutions: Ref<{ [variable_id: string]: string }> = ref({})
+
+// Every letter of the rule, parsed and elaborated with the application's parser (an empty field stands for
+// the letter itself). The validity marks, the rule preview and the substitution that is applied all come
+// from this one result, so what is shown as valid is what is applied.
+const elaboration_pss: Ref<SequentSubstitutionElaboration<Parsimmon.Failure, MLElaborationErrorV1>> = computed(() =>
+  elaborate_sequent_substitution(inputParser, problemCtx, variableIds, sequent_substitutions.value))
 
 const is_valid_substitution_at_variable_id = (id: string): boolean => {
   return !inputParser.is_parse_error(elaboration_pss.value[id]) && !inputParser.is_elaboration_error(elaboration_pss.value[id])
 }
 
-const concrete_is_valid_prop_string = is_valid_prop_string(inputParser)
+// Undefined unless every letter elaborated; there is no fallback to the bare letter.
+const transformed_sub: Ref<ProvenSequentSubstitution | undefined> = computed(() =>
+  proven_sequent_substitution_from_elaboration(variableIds, elaboration_pss.value))
 
-const is_valid_prop_substitution_string = (s: string) => !defined(s) || concrete_is_valid_prop_string(s) || s.trim().length === 0
-const some_substitution_string_is_invalid = computed(() => {
-  const result = Object.values(elaboration_pss.value).some((ps) => !is_proven_sequent(ps))
-  const found = Object.values(elaboration_pss.value).find((ps) => !is_proven_sequent(ps))
-  return result
-})
+const some_substitution_string_is_invalid = computed(() => !defined(transformed_sub.value))
 
-const sequent_substitutions: Ref<{ [variable_id: string]: string }> = ref({})
-const subbed_rule = computed(() => { 
-  const proven_sequent_sub_to_substitution = (pss: ProvenSequentSubstitution): Substitution => Object.entries(pss).reduce((acc, [id, ps]) => ({ ...acc, [id]: ps.proof }), {})
-  const instance = instantiate_rule_directly(ruleAst, proven_sequent_sub_to_substitution(transformed_sub.value))
+const confirm_substitution = () => {
+  const sub = transformed_sub.value
+  if (defined(sub))
+    createdSubstitution(sub)
+}
+
+// Preview only: a letter that does not elaborate yet is shown as itself.
+const subbed_rule = computed(() => {
+  const preview_substitution: { [id: string]: Ast } = {}
+  for (const id of variableIds) {
+    const elaborated = elaboration_pss.value[id]
+    preview_substitution[id] = is_proven_sequent(elaborated) ? elaborated.proof : ov(id)
+  }
+  const instance = instantiate_rule_directly(ruleAst, preview_substitution)
   const assumption_strings = instance[0].map(unelaborate).map(unparse)
   const conclusion_string = unparse(unelaborate(instance[1]))
   return `${assumption_strings.join(', ')}${is_empty(instance[0]) ? '' : ' '}⊢ ${conclusion_string}`
-})
-const transformed_sub = computed(() => {
-  return parse_sequent_substitution(variableIds, sequent_substitutions.value)
 })
 </script>

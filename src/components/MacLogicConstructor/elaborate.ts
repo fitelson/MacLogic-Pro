@@ -1,15 +1,14 @@
-import { Ast, Lambda } from 'coastline/src/lambda_pi/ast'
-import { app, con, flapp, iv, mv, mvlist, ov } from 'coastline/src/lambda_pi/shorthands'
+import { Application, Ast, Constant, Lambda } from 'coastline/src/lambda_pi/ast'
+import { flapp, iv, ov } from 'coastline/src/lambda_pi/shorthands'
 import { Ctx } from 'coastline/src/logical_framework/ctx'
 import { ctx_union, display_incompatible_ctxs, IncompatibleCtxs, is_incompatible_ctxs } from 'coastline/src/logical_framework/ctx_union'
 import { display_redeclared_variable, is_redeclared_variable, RedeclaredVariable } from 'coastline/src/logical_framework/sort_errors'
 import { map_lookup_key_not_found, mk_map } from 'coastline/src/map/RecursiveMap'
-import { declare, is_array, is_string } from 'coastline/src/utilities'
+import { is_array, is_string } from 'coastline/src/utilities'
 import { sequent, Sequent } from 'coastline/src/construction/sequent'
 import { absurd, and, exists, forall, i, iff, imp, ml, not, o, or, pred } from './maclogic_shorthands'
 import { S } from './s'
 import { ErrorInAssumptions, ErrorInConclusion, SequentError } from './sequent_error'
-import { unify_clauses, match_clause, match_clauses } from 'coastline/src/unification/first_order_match_clauses'
 import { ast_to_string, is_constant, is_meta_variable, is_variable } from 'coastline/src/lambda_pi/utilities'
 import { SubProblem } from 'coastline/src/construction/check_proof_insert'
 import { unwrap_ml } from './unwrap_ml'
@@ -119,8 +118,7 @@ export const elaborate_s = (s: S): ProvenSequent | ElaborationError => {
             if (is_elaboration_error(ctx_from_args))
                 return ctx_from_args
             const as_ast = args.length === 0 ? ov(head) : flapp(ov(head), ov(args[0]), ...args.slice(1).map(ov))
-            if (map_lookup_key_not_found(head))
-                return proven_sequent(ctx_from_args[0], as_ast, o)
+            // Declares `head` when it is new and reports a clash when it is already declared with another type.
             const unioned = ctx_union(ctx.add(head, pred(args.length)), ctx_from_args[0])
             if (is_incompatible_ctxs(unioned))
                 return unioned
@@ -163,7 +161,6 @@ export const elaborate_sequent = (assumptions: S[], conclusion: S): Sequent | Se
 
 export const unelaborate = (ast: Ast): S => {
     const unwrapped = ml_wrapped(ast) ? unwrap_ml(ast) : ast
-    const [X, Y] = mvlist('X', 'Y')
     if (is_constant(unwrapped) && unwrapped.id === 'absurd')
         return ['⋏']
     if (is_variable(unwrapped))
@@ -173,29 +170,33 @@ export const unelaborate = (ast: Ast): S => {
             return [unwrapped.id]
     if (is_meta_variable(unwrapped))
         return [unwrapped.id]
-    return match_clauses(unwrapped, [
-        match_clause(not(X), (u) => ['~', unelaborate(u('X'))]),
-        match_clause(and(X, Y), (u) => ['&', unelaborate(u('X')), unelaborate(u('Y'))]),
-        match_clause(imp(X, Y), (u) => ['→', unelaborate(u('X')), unelaborate(u('Y'))]),
-        match_clause(or(X, Y), (u) => ['∨', unelaborate(u('X')), unelaborate(u('Y'))]),
-        match_clause(iff(X, Y), (u) => ['↔', unelaborate(u('X')), unelaborate(u('Y'))]),
-        match_clause(app(con('exists'), X), (u) => declare(u('X') as Lambda, (l) => ['∃', l.bound.id, unelaborate(l.scope)])),
-        match_clause(app(con('forall'), X), (u) => declare(u('X') as Lambda, (l) => ['∀', l.bound.id, unelaborate(l.scope)])),
-        match_clause(app(X, Y), (u) => [...unelaborate(u('X')), unelaborate(u('Y'))])
-    // ], () => { throw new Error(`Can't unelaborate given Ast: ${ast_to_string(ast)}`) })
-    ], () => {
-        throw new Error(`Can't unelaborate given Ast: ${ast_to_string(unwrapped)}`)
-    })
+    if (unwrapped instanceof Application) {
+        const head = unwrapped.head
+        if (head instanceof Constant) {
+            if (head.id === 'not')
+                return ['~', unelaborate(unwrapped.arg)]
+            if (head.id === 'exists' && unwrapped.arg instanceof Lambda)
+                return ['∃', unwrapped.arg.bound.id, unelaborate(unwrapped.arg.scope)]
+            if (head.id === 'forall' && unwrapped.arg instanceof Lambda)
+                return ['∀', unwrapped.arg.bound.id, unelaborate(unwrapped.arg.scope)]
+        } else if (head instanceof Application && head.head instanceof Constant) {
+            const op = head.head.id
+            if (op === 'and') return ['&', unelaborate(head.arg), unelaborate(unwrapped.arg)]
+            if (op === 'imp') return ['→', unelaborate(head.arg), unelaborate(unwrapped.arg)]
+            if (op === 'or') return ['∨', unelaborate(head.arg), unelaborate(unwrapped.arg)]
+            if (op === 'iff') return ['↔', unelaborate(head.arg), unelaborate(unwrapped.arg)]
+        }
+        return [...unelaborate(head), unelaborate(unwrapped.arg)]
+    }
+    throw new Error(`Can't unelaborate given Ast: ${ast_to_string(unwrapped)}`)
 }
 
 export const unelaborate_sequent = (s: Sequent): [S[], S] => {
-    const X = mv('X')
     const assumptions_s: S[] = []
-    for (const [,type] of s.assumptions.entries()) {
-        unify_clauses(type, [
-            match_clause(ml(X), (u) => assumptions_s.push(unelaborate(u('X'))))
-        // if no match, don't do anything
-        ], () => undefined)
+    for (const [, type] of s.assumptions.entries()) {
+        if (ml_wrapped(type)) {
+            assumptions_s.push(unelaborate(unwrap_ml(type)))
+        }
     }
 
     const conclusion_s = unwrap_ml(s.conclusion)

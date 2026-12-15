@@ -1,23 +1,12 @@
 // AST to TPG String Converter
 // Converts MacLogic's lambda-pi AST formulas to TPG input format
 
-import { Ast, Application, Constant, Variable } from 'coastline/src/lambda_pi/ast';
-import { unify_clauses } from 'coastline/src/unification/first_order_match_clauses';
-import {
-  match_and,
-  match_or,
-  match_imp,
-  match_iff,
-  match_not,
-  match_forall,
-  match_exists,
-  match_absurd,
-  match_taut
-} from '../fol';
+import { Ast, Application, Constant, Lambda, Variable } from 'coastline/src/lambda_pi/ast';
 import { Sequent } from 'coastline/src/construction/sequent';
 import { ml_wrapped } from '../ml_wrapped';
 import { unwrap_ml } from '../unwrap_ml';
 import { is_pi } from 'coastline/src/lambda_pi/utilities';
+import { TPG_RESERVED_SYMBOL } from './types';
 
 /**
  * Convert a MacLogic AST formula to TPG input string format.
@@ -27,31 +16,48 @@ export function astToTpgString(ast: Ast): string {
   // Unwrap ml(...) wrapper if present
   const unwrapped = ml_wrapped(ast) ? unwrap_ml(ast) : ast;
 
-  // Direct check for absurd/taut constants (match functions don't always work due to unification issues)
-  const unwrappedId = typeof unwrapped === 'object' && unwrapped !== null && 'id' in unwrapped ? (unwrapped as {id: string}).id : null;
-
-  if (unwrappedId === 'absurd') {
-    // Convert absurd (⋏) to a contradiction that TPG understands
-    return '(Zfalsum ∧ ¬Zfalsum)';
+  if (unwrapped instanceof Constant) {
+    if (unwrapped.id === 'absurd') {
+      // Convert absurd (⋏) to a contradiction that TPG understands.
+      // A multi-letter name such as `Zfalsum` does not work: TPG predicates are one character, so it
+      // would be read as the predicate `Z` applied to the terms f, a, l, s, u, m.
+      return `(${TPG_RESERVED_SYMBOL} ∧ ¬${TPG_RESERVED_SYMBOL})`;
+    }
+    if (unwrapped.id === 'taut') {
+      // Convert taut to a tautology that TPG understands
+      return `(${TPG_RESERVED_SYMBOL} ∨ ¬${TPG_RESERVED_SYMBOL})`;
+    }
+    return capitalizeFirst(unwrapped.id);
   }
 
-  if (unwrappedId === 'taut') {
-    // Convert taut to a tautology that TPG understands
-    return '(Zverum ∨ ¬Zverum)';
+  if (unwrapped instanceof Application) {
+    const head = unwrapped.head;
+    if (head instanceof Constant) {
+      if (head.id === 'not') {
+        return `¬${wrapIfComplex(astToTpgString(unwrapped.arg))}`;
+      }
+      if (head.id === 'forall') {
+        if (unwrapped.arg instanceof Lambda) {
+          return `∀${unwrapped.arg.bound.id}${wrapIfComplex(astToTpgString(unwrapped.arg.scope))}`;
+        }
+        throw new Error('Unsupported forall AST: expected lambda quantifier body');
+      }
+      if (head.id === 'exists') {
+        if (unwrapped.arg instanceof Lambda) {
+          return `∃${unwrapped.arg.bound.id}${wrapIfComplex(astToTpgString(unwrapped.arg.scope))}`;
+        }
+        throw new Error('Unsupported exists AST: expected lambda quantifier body');
+      }
+    } else if (head instanceof Application && head.head instanceof Constant) {
+      const op = head.head.id;
+      if (op === 'and') return `(${astToTpgString(head.arg)} ∧ ${astToTpgString(unwrapped.arg)})`;
+      if (op === 'or') return `(${astToTpgString(head.arg)} ∨ ${astToTpgString(unwrapped.arg)})`;
+      if (op === 'imp') return `(${astToTpgString(head.arg)} → ${astToTpgString(unwrapped.arg)})`;
+      if (op === 'iff') return `(${astToTpgString(head.arg)} ↔ ${astToTpgString(unwrapped.arg)})`;
+    }
   }
 
-  return unify_clauses(unwrapped, [
-    // These are kept as fallbacks but the direct checks above should handle most cases
-    match_absurd(() => '(Zfalsum ∧ ¬Zfalsum)'),
-    match_taut(() => '(Zverum ∨ ¬Zverum)'),
-    match_not((x) => `¬${wrapIfComplex(astToTpgString(x))}`),
-    match_and((l, r) => `(${astToTpgString(l)} ∧ ${astToTpgString(r)})`),
-    match_or((l, r) => `(${astToTpgString(l)} ∨ ${astToTpgString(r)})`),
-    match_imp((l, r) => `(${astToTpgString(l)} → ${astToTpgString(r)})`),
-    match_iff((l, r) => `(${astToTpgString(l)} ↔ ${astToTpgString(r)})`),
-    match_forall((v, b) => `∀${v.id}${wrapIfComplex(astToTpgString(b))}`),
-    match_exists((v, b) => `∃${v.id}${wrapIfComplex(astToTpgString(b))}`),
-  ], () => atomicToTpg(unwrapped));
+  return atomicToTpg(unwrapped);
 }
 
 /**
@@ -184,24 +190,14 @@ function extractConstants(ast: Ast, boundVars: Set<string> = new Set()): Set<str
   // Handle applications (predicates, connectives, quantifiers)
   if (unwrapped instanceof Application) {
     // Check for quantifiers which bind variables
-    const forallMatch = unify_clauses(unwrapped, [
-      match_forall((v, b) => ({ var: v, body: b }))
-    ], () => null);
-
-    if (forallMatch) {
+    if (
+      unwrapped.head instanceof Constant &&
+      (unwrapped.head.id === 'forall' || unwrapped.head.id === 'exists') &&
+      unwrapped.arg instanceof Lambda
+    ) {
       const newBoundVars = new Set(boundVars);
-      newBoundVars.add(forallMatch.var.id);
-      return extractConstants(forallMatch.body, newBoundVars);
-    }
-
-    const existsMatch = unify_clauses(unwrapped, [
-      match_exists((v, b) => ({ var: v, body: b }))
-    ], () => null);
-
-    if (existsMatch) {
-      const newBoundVars = new Set(boundVars);
-      newBoundVars.add(existsMatch.var.id);
-      return extractConstants(existsMatch.body, newBoundVars);
+      newBoundVars.add(unwrapped.arg.bound.id);
+      return extractConstants(unwrapped.arg.scope, newBoundVars);
     }
 
     // For other applications, recurse into head and arg
@@ -299,29 +295,24 @@ function astHasQuantifiers(ast: Ast): boolean {
   // Unwrap ml(...) wrapper if present
   const unwrapped = ml_wrapped(ast) ? unwrap_ml(ast) : ast;
 
-  // Check for quantifiers
-  const forallMatch = unify_clauses(unwrapped, [
-    match_forall(() => true)
-  ], () => false);
+  if (unwrapped instanceof Application) {
+    const head = unwrapped.head;
+    if (head instanceof Constant) {
+      if (head.id === 'forall' || head.id === 'exists') {
+        return true;
+      }
+      if (head.id === 'not') {
+        return astHasQuantifiers(unwrapped.arg);
+      }
+    } else if (head instanceof Application && head.head instanceof Constant) {
+      const op = head.head.id;
+      if (op === 'and' || op === 'or' || op === 'imp' || op === 'iff') {
+        return astHasQuantifiers(head.arg) || astHasQuantifiers(unwrapped.arg);
+      }
+    }
+  }
 
-  if (forallMatch) return true;
-
-  const existsMatch = unify_clauses(unwrapped, [
-    match_exists(() => true)
-  ], () => false);
-
-  if (existsMatch) return true;
-
-  // Recursively check subformulas
-  const subResult = unify_clauses(unwrapped, [
-    match_not((x) => astHasQuantifiers(x)),
-    match_and((l, r) => astHasQuantifiers(l) || astHasQuantifiers(r)),
-    match_or((l, r) => astHasQuantifiers(l) || astHasQuantifiers(r)),
-    match_imp((l, r) => astHasQuantifiers(l) || astHasQuantifiers(r)),
-    match_iff((l, r) => astHasQuantifiers(l) || astHasQuantifiers(r)),
-  ], () => false);
-
-  return subResult;
+  return false;
 }
 
 /**

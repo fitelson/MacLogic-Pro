@@ -393,8 +393,10 @@ const ask_for_unifying_assumption_or_conclusion = (
         WaitFor(UserInput((_state, input) => {
             if (input.type !== 'UnifyingAssumptionOrConclusion')
                 throw new Error(`Expected 'UnifyingAssumptionOrConclusion', got ${input.type}`)
-            if (input.value < 0 || input.value >= uas.length + 1)
-                throw new Error(`UnifyingAssumptionOrConclusion index out of bounds: ${input.value} is not within [0, ${uas.length})`)
+            // Index uas.length selects the conclusion, which is only on offer when it unifies.
+            const choice_count = uas.length + (is_unification_error(uc) ? 0 : 1)
+            if (input.value < 0 || input.value >= choice_count)
+                throw new Error(`UnifyingAssumptionOrConclusion index out of bounds: ${input.value} is not within [0, ${choice_count})`)
             if (input.value === uas.length && !is_unification_error(uc))
                 return run_insert_or_continuation(push_input(state, input), uc_insert_f(throwing_unifier(uc)))
             return run_insert_or_continuation(push_input(state, input), ua_insert_f(throwing_unifying_assumption(uas[input.value])))
@@ -566,7 +568,10 @@ export const ask_for_quantifier_shift_substitution = (insert_f: (phi: Lambda) =>
             const new_full_ctx = ctx_union(old_ctx, input.value.assumptions)
             if (is_incompatible_ctxs(new_full_ctx))
                 throw new Error(`This might happen -- old ctx is incompatible with ctx given by frontend:\nold: ${JSON.stringify(display_ctx(old_ctx))}\nnew: ${JSON.stringify(display_ctx(input.value.assumptions))}\nerror: ${JSON.stringify(display_incompatible_ctxs(new_full_ctx))}`)
-            const [new_problem_ctx, new_individuals] = problem_ctx_with_new_individuals_separated(old_ctx, new_full_ctx)
+            const [, new_individuals] = problem_ctx_with_new_individuals_separated(old_ctx, new_full_ctx)
+            // The individuals of the current sub-problem (eigenvariables of this branch) are in old_ctx so that they are
+            // not declared twice, but they must not be promoted into the global problem_ctx.
+            const [new_problem_ctx] = problem_ctx_with_new_individuals_separated(state.problem_ctx, new_full_ctx)
             const user_proof_insert = insert_f(input.value.proof)
             // return run_insert_or_continuation(push_input(state, input), insert_f(input.value.proof))
             return Continue(push_input({
@@ -596,7 +601,9 @@ export const ask_for_alphabetic_variance_substitution = (insert_f: (old_v: Varia
             const new_full_ctx = ctx_union(old_ctx, input.value.proven_sequent.assumptions)
             if (is_incompatible_ctxs(new_full_ctx))
                 throw new Error(`This might happen -- old ctx is incompatible with ctx given by frontend:\nold: ${JSON.stringify(display_ctx(old_ctx))}\nnew: ${JSON.stringify(display_ctx(input.value.proven_sequent.assumptions))}\nerror: ${JSON.stringify(display_incompatible_ctxs(new_full_ctx))}`)
-            const [new_problem_ctx, new_individuals] = problem_ctx_with_new_individuals_separated(old_ctx, new_full_ctx)
+            const [, new_individuals] = problem_ctx_with_new_individuals_separated(old_ctx, new_full_ctx)
+            // See ask_for_quantifier_shift_substitution: branch-local individuals stay out of the global problem_ctx.
+            const [new_problem_ctx] = problem_ctx_with_new_individuals_separated(state.problem_ctx, new_full_ctx)
             const user_proof_insert = insert_f(ov(input.value.old_variable), input.value.proven_sequent.proof)
             return Continue(push_input({
                 ...state,

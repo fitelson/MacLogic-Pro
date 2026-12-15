@@ -111,7 +111,7 @@ Integrated tableau prover (from [umsu.de/trees](https://umsu.de/trees)) for vali
 - `ast-to-tpg.ts` - Converts MacLogic AST to TPG input format
   - Handles constant extraction (including primed constants like a', a'') and generates inequality constraints for standard interpretation
   - `sequentHasQuantifiers()` determines propositional vs FOL mode
-- `tpg-wrapper.ts` - Async Promise-based API with session caching
+- `tpg-wrapper.ts` - Async Promise-based API with session caching (cache itself in `tpg-cache.ts`)
 - `types.ts` - TypeScript interfaces for validity results
 
 ### Countermodel Display (`src/components/MacLogicConstructor/dialogs/CountermodelDisplay.vue`)
@@ -125,7 +125,7 @@ Renders countermodels in textbook style:
 ### State Management
 
 - Proof state managed by `InteractionController` class and Vue `ref`/`computed` in MainLayout2.vue
-- Validity results cached per-session in `tpg-wrapper.ts` (max 1000 entries)
+- Validity results cached per-session in `prover/tpg-cache.ts` (max 1000 entries; re-exported by `tpg-wrapper.ts`). The main thread imports only the cache and `tpg-async.ts`; the TPG library loads in the worker, or lazily in the no-Worker fallback
 
 ## Key Technical Details
 
@@ -135,7 +135,7 @@ Renders countermodels in textbook style:
 - **TPG errors**: Parser/prover failures are unknown (`valid: null`), never logical invalidity
 - **Primed symbols**: The bundled TPG parser accepts MacLogic names such as `a'` and `P''`
 - **Standard interpretation**: Constants always denote distinct objects; automatically enforced via inequality constraints
-- **Absurd handling**: ⋏ converts to `(Zfalsum ∧ ¬Zfalsum)` for TPG compatibility
+- **Absurd handling**: ⋏ converts to `($ ∧ ¬$)` and ⊤ to `($ ∨ ¬$)` for TPG (`TPG_RESERVED_SYMBOL` in `prover/types.ts`; a student cannot type `$`). Proof guides and countermodels report exactly the symbols TPG's parser registered for the input, minus `$` and `=`, so every user letter (including `I` and `Z`) is shown
 - **Modelfinder-only countermodels**: Only countermodels found by `modelfinder.js` are reported as invalid; an open tableau without one is unknown ("possibly invalid")
 - **Auto-prover lifecycle**: Every request is generation-guarded and cancelled on problem changes, dismissal, and unmount; aborts reject with `AbortError`
 - **Worker correlation**: Auto-prover requests and responses carry request IDs, so overlapping callers cannot consume each other's results
@@ -152,10 +152,10 @@ The Cypress curriculum suite deliberately carries one application session
 across generated cases, so `testIsolation: false` in `cypress.config.ts` is a
 required test invariant.
 
-### Verified Baseline (2026-12-01)
+### Verified Baseline (2026-12-15)
 
-- Jest: 23 suites, 1,255 tests passed
-- Cypress: 276 tests passed in the exhaustive 278-case run
+- Jest: 31 suites, 1,702 tests passed
+- Cypress: 276 tests passed in the exhaustive 278-case run (2026-12-01; curriculum scripts also replayed via Jest in `curriculum-scripts-replay.test.ts`)
 - Lint, typecheck, production build, and `git diff --check` passed
 - `npm audit --omit=dev`: zero production vulnerabilities (after Quasar 2.36 / in-range dependency bumps)
 - Node >= 22 required (Quasar 2.36); `.nvmrc` pins 22
@@ -168,8 +168,9 @@ Build outputs to `ml2/` folder. A **git post-commit hook**
 (`.git/hooks/post-commit`) invokes `scripts/release-and-deploy.sh` on every
 commit:
 
-1. Runs lint, typecheck, the full Jest suite, and `quasar build`
-2. Only after every gate passes, rsyncs `ml2/` to `fitelson.org:/home/fitelson/www/www/ml2/`
+1. Refuses to start unless the working tree is the commit: no staged or unstaged changes to tracked files and no untracked files under `src/` or `test/` (`scripts/release-and-deploy.sh --check-tree` runs only this check)
+2. Runs lint, typecheck, the full Jest suite, and `quasar build`
+3. Only after every gate passes, rsyncs `ml2/` to `fitelson.org:/home/fitelson/www/www/ml2/` in two phases: new assets first (no `index.html`, no deletion), then the full sync with `--delete-after`
 
 Live site: https://fitelson.org/ml2/
 

@@ -1,6 +1,9 @@
-import { imv } from 'coastline/src/lambda_pi/shorthands'
-import { Ast } from 'coastline/src/lambda_pi/ast'
-import { try_match } from 'coastline/src/unification/shorthands'
-import { ml } from './maclogic_shorthands'
+import { Application, Ast, Constant } from 'coastline/src/lambda_pi/ast'
 
-export const unwrap_ml = (ast: Ast): Ast => try_match(ml(imv(0)), ast)[imv(0).id]
+// Assumes beta-normal MacLogic formula ASTs (as produced by elaboration and proof search).
+export const unwrap_ml = (ast: Ast): Ast => {
+    if (ast instanceof Application && ast.head instanceof Constant && ast.head.id === 'ml') {
+        return ast.arg
+    }
+    throw new Error('Expected ml-wrapped Ast')
+}

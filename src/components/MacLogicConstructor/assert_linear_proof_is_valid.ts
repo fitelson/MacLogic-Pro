@@ -76,7 +76,8 @@ export const assert_linear_proof_is_valid = (p: ProofLine[], for_sequent: Sequen
             return actual_var
         }
         const assert_ast_looks_like = (for_reason: string, ast: Ast, ast_name: string, looks_like: Ast) => {
-            if (!syntactic_equality(ast, looks_like))
+            // Alpha-aware: two statements that differ only in bound variable names are the same statement.
+            if (!syntactic_equality(ast, looks_like) && !beta_eta_equality(ast, looks_like))
                 throw new Error(`${for_reason} ${ast_name} should look like\n${ast_to_string(looks_like)}\nbut instead looks like\n${ast_to_string(ast)}`)
         }
         const assert_ast_unifies_with = (for_reason: string, ast: Ast, ast_name: string, pattern: Ast) => {

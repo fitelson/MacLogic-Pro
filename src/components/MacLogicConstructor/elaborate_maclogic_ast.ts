@@ -186,7 +186,7 @@ export const elaborate_maclogic_ast = (ps: ProvenSequent): ProvenSequent | MacLo
 export const find_bound_individual_constant_or_free_individual_variable_in_ast = (
     ast: Ast
 ): undefined | BoundIndividualConstant | FreeIndividualVariable => {
-    const is_individual_name = (name: string) => /[a-z]'*/.test(name)
+    const is_individual_name = (name: string) => /^[a-z]'*$/.test(name)
     const fvs = free_variables([], ast)
     const poorly_named_fv = fvs.find((v) => is_individual_name(v.id) && !string_in_array(all_possible_variable_names, v.id.charAt(0)))
     if (defined(poorly_named_fv))

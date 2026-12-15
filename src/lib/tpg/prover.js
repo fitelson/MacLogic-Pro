@@ -630,86 +630,90 @@ export function Prover(initFormulas, parser, accessibilityConstraints) {
 }
 
 Prover.prototype.nextStep = function() {
-    this.step++;
-    log('*** prover step '+this.step);
+    // MacLogic: the steps taken between two yields to the event loop run in this loop. Upstream
+    // recursed for each step (`this.nextStep()`), which nests one stack frame per step for up to
+    // `computationLength` ms and can overflow the stack when steps are cheap.
+    while (true) {
+        this.step++;
+        log('*** prover step '+this.step);
 
-    if (this.tree.openBranches.length == 0) {
-        log('tree closed');
-        return this.onfinished(1);
-    }
-
-    this.status('step '+this.step);
-
-    if (this.limitReached()) {
-        log(" * limit "+this.depthLimit+" reached");
-        if (this.curAlternativeIndex < this.alternatives.length-1) {
-            this.curAlternativeIndex++;
+        if (this.tree.openBranches.length == 0) {
+            log('tree closed');
+            return this.onfinished(1);
         }
-        else {
-            this.depthLimit += 2 + Math.floor(this.step/500);
-            this.curAlternativeIndex = 0;
+
+        this.status('step '+this.step);
+
+        if (this.limitReached()) {
+            log(" * limit "+this.depthLimit+" reached");
+            if (this.curAlternativeIndex < this.alternatives.length-1) {
+                this.curAlternativeIndex++;
+            }
+            else {
+                this.depthLimit += 2 + Math.floor(this.step/500);
+                this.curAlternativeIndex = 0;
+            }
+            this.tree = this.alternatives[this.curAlternativeIndex];
+            continue; // MacLogic: was `return this.nextStep()`
         }
-        this.tree = this.alternatives[this.curAlternativeIndex];
-        return this.nextStep();
-    }
 
-    var t0 = performance.now();
-    var todo = this.tree.openBranches[0].todoList.shift();
-    if (todo) {
-        log(this.step+'. Expanding '+todo.args);
-        todo.nextRule(this.tree.openBranches[0], todo.args);
-    }
-    else if (this.alternatives.length > 1) {
-        log("nothing left to do on this alternative, trying next");
-        this.discardCurrentAlternative();
-    }
-
-    var t1 = performance.now();
-    this.tableauTime += t1 - t0;
-
-    // Search for a countermodel, within the modelfinder's share of CPU time
-    // (or without limit once the tableau has nothing left to do).
-    var tableauDone = !todo && this.alternatives.length <= 1;
-    if (tableauDone || this.modelfinderTime <= this.modelfinderShare * this.tableauTime) {
-        var found = this.modelfinder.nextStep();
-        this.modelfinderTime += performance.now() - t1;
-        if (found) {
-            this.counterModel = this.modelfinder.model;
-            return this.onfinished(0);
+        var t0 = performance.now();
+        var todo = this.tree.openBranches[0].todoList.shift();
+        if (todo) {
+            log(this.step+'. Expanding '+todo.args);
+            todo.nextRule(this.tree.openBranches[0], todo.args);
         }
-    }
+        else if (this.alternatives.length > 1) {
+            log("nothing left to do on this alternative, trying next");
+            this.discardCurrentAlternative();
+        }
 
-    // If tableau is complete (nothing to do, no alternatives) and modelfinder hasn't found
-    // a model yet, check if we should give up
-    if (!todo && this.alternatives.length <= 1) {
-        if (this.modelfinder.domainLimitReached) {
-            // Tableau complete AND modelfinder exhausted - no finite countermodel exists
-            log("tableau complete and modelfinder domain limit reached - no finite countermodel");
+        var t1 = performance.now();
+        this.tableauTime += t1 - t0;
+
+        // Search for a countermodel, within the modelfinder's share of CPU time
+        // (or without limit once the tableau has nothing left to do).
+        var tableauDone = !todo && this.alternatives.length <= 1;
+        if (tableauDone || this.modelfinderTime <= this.modelfinderShare * this.tableauTime) {
+            var found = this.modelfinder.nextStep();
+            this.modelfinderTime += performance.now() - t1;
+            if (found) {
+                this.counterModel = this.modelfinder.model;
+                return this.onfinished(0);
+            }
+        }
+
+        // If tableau is complete (nothing to do, no alternatives) and modelfinder hasn't found
+        // a model yet, check if we should give up
+        if (!todo && this.alternatives.length <= 1) {
+            if (this.modelfinder.domainLimitReached) {
+                // Tableau complete AND modelfinder exhausted - no finite countermodel exists
+                log("tableau complete and modelfinder domain limit reached - no finite countermodel");
+                this.counterModel = null;
+                return this.onfinished(0);
+            }
+            // Modelfinder is still searching - continue on next iteration
+            log("tableau complete, continuing modelfinder search for minimal model");
+        }
+
+        // Check if we've been stopped (e.g., by timeout)
+        if (this.stopTimeout) {
+            this.stopTimeout = false;
+            log("prover stopped by timeout");
             this.counterModel = null;
             return this.onfinished(0);
         }
-        // Modelfinder is still searching - continue on next iteration
-        log("tableau complete, continuing modelfinder search for minimal model");
-    }
 
-    // Check if we've been stopped (e.g., by timeout)
-    if (this.stopTimeout) {
-        this.stopTimeout = false;
-        log("prover stopped by timeout");
-        this.counterModel = null;
-        return this.onfinished(0);
-    }
-
-    var timeSinceBreak = performance.now() - this.lastBreakTime;
-    // Always yield to event loop periodically to allow timeout to fire
-    if (timeSinceBreak > this.computationLength) {
-        yieldToEventLoop(function(){
-            this.lastBreakTime = performance.now();
-            this.nextStep();
-        }.bind(this));
-    }
-    else {
-        this.nextStep();
+        var timeSinceBreak = performance.now() - this.lastBreakTime;
+        // Always yield to event loop periodically to allow timeout to fire
+        if (timeSinceBreak > this.computationLength) {
+            yieldToEventLoop(function(){
+                this.lastBreakTime = performance.now();
+                this.nextStep();
+            }.bind(this));
+            return;
+        }
+        // MacLogic: was `else { this.nextStep(); }`; the loop takes the next step.
     }
 }
 
