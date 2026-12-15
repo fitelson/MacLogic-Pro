@@ -244,7 +244,7 @@
                 Validity check unavailable
               </q-chip>
               <q-chip v-else-if="validityResult?.valid === null" color="warning" text-color="white" icon="help" size="sm">
-                possibly invalid
+                {{ validityResult?.timeout ? 'Unknown (timed out)' : 'Unknown' }}
               </q-chip>
             </div>
             <!-- Auto-prove failed message -->
