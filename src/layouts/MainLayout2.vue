@@ -408,6 +408,16 @@ const getDrawerBounds = () => {
   return getAutoProofDrawerBounds(window.innerWidth, leftDrawerOpen.value)
 }
 
+const getAutoProofVerticalBounds = () => {
+  const headerEl = document.querySelector('.q-header')
+  const footerEl = document.querySelector('.q-footer')
+  const headerH = headerEl ? Math.ceil(headerEl.getBoundingClientRect().height) : 50
+  const footerH = footerEl ? Math.ceil(footerEl.getBoundingClientRect().height) : 50
+  const top = headerH + 6
+  const bottom = Math.max(top, window.innerHeight - footerH - 6)
+  return { top, bottom }
+}
+
 // Removes the document listeners of the drag in progress, if there is one.
 let stopDragAutoProof: (() => void) | null = null
 
@@ -418,9 +428,10 @@ const startDragAutoProof = (e: MouseEvent) => {
     const newX = ev.clientX - dragOffset.x
     const newY = ev.clientY - dragOffset.y
     const bounds = getDrawerBounds()
+    const vBounds = getAutoProofVerticalBounds()
     autoProofPos.value = {
       x: Math.max(bounds.left, Math.min(newX, bounds.right - autoProofNaturalSize.w)),
-      y: Math.max(50, Math.min(newY, window.innerHeight - autoProofNaturalSize.h))
+      y: Math.max(vBounds.top, Math.min(newY, Math.max(vBounds.top, vBounds.bottom - autoProofNaturalSize.h)))
     }
   }
   const onMouseUp = () => {
@@ -446,12 +457,14 @@ const moveAutoProofWithKeyboard = (event: KeyboardEvent) => {
   if (!direction) return
   event.preventDefault()
   const bounds = getDrawerBounds()
+  const vBounds = getAutoProofVerticalBounds()
   autoProofPos.value = moveAutoProofPosition(
     autoProofPos.value,
     { x: direction[0], y: direction[1] },
     bounds,
     autoProofNaturalSize,
-    window.innerHeight
+    vBounds.bottom,
+    vBounds.top
   )
 }
 const autoProveTimeout = ref(10)
@@ -580,20 +593,23 @@ const runAutoProve = async () => {
       const el = autoProofWindowRef.value
       const elW = el ? el.offsetWidth : 400
       const elH = el ? el.offsetHeight : 200
-      // Cap natural size to available space between drawers
+      // Cap natural size to available space between drawers, header, and footer
       const bounds = getDrawerBounds()
+      const vBounds = getAutoProofVerticalBounds()
       const availW = Math.max(0, bounds.right - bounds.left)
+      const availH = Math.max(0, vBounds.bottom - vBounds.top)
+      const needsVScroll = elH > availH
       autoProofNaturalSize = {
-        w: Math.max(0, Math.min(elW, availW)),
-        h: Math.max(0, Math.min(elH, window.innerHeight - 50))
+        w: Math.max(0, Math.min(elW + (needsVScroll ? 18 : 0), availW)),
+        h: Math.max(0, Math.min(elH, availH))
       }
       autoProofMeasuring.value = false
-      // Align to right side of available area
+      // Align to right side of available area, always staying above the footer
       autoProofPos.value = {
         x: Math.max(bounds.left, bounds.right - autoProofNaturalSize.w),
-        y: Math.max(50, Math.min(
+        y: Math.max(vBounds.top, Math.min(
           Math.round(window.innerHeight * 0.15),
-          window.innerHeight - autoProofNaturalSize.h
+          Math.max(vBounds.top, vBounds.bottom - autoProofNaturalSize.h)
         )),
       }
     }
@@ -1018,7 +1034,7 @@ const assert_def = <T>(t: T | undefined | null): T => {
   position: fixed;
   min-width: 0;
   max-width: calc(100vw - 10px);
-  max-height: calc(100vh - 60px);
+  max-height: calc(100vh - 112px);
   background: white;
   border: 1px solid #ccc;
   border-radius: 6px;
@@ -1035,11 +1051,13 @@ const assert_def = <T>(t: T | undefined | null): T => {
 }
 
 .auto-proof-measuring .auto-proof-body {
+  flex: none !important;
   overflow: visible !important;
   max-height: none !important;
 }
 
 .auto-proof-titlebar {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1060,9 +1078,10 @@ const assert_def = <T>(t: T | undefined | null): T => {
 }
 
 .auto-proof-body {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 16px;
   overflow: auto;
-  max-height: calc(100vh - 100px);
 }
 
 .fatal-error-state {
